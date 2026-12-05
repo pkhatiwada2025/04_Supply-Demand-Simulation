@@ -1,0 +1,113 @@
+Attribute VB_Name = "Module2"
+'**************************************************
+'Sub マスタ更新
+'**************************************************
+Sub マスタ更新()
+
+Dim RC As Integer
+RC = MsgBox("試算処理を開始します", vbYesNo + vbQuestion)
+    If RC = vbNo Then
+                MsgBox "処理を中断します"
+                Exit Sub  'プログラムを終了します。
+    End If
+
+'処理開始時間記録
+Dim ExecStartTime As Date
+ExecStartTime = Now
+
+'自動再計算停止
+Application.Calculation = xlCalculationManual       '手動計算
+Application.ScreenUpdating = False                  '画面更新Off
+
+'-----------
+'試算実行Excel初期設定
+'-----------
+Dim wsBase As Worksheet
+Dim wsMaster As Worksheet
+
+Set wsBase = ThisWorkbook.Worksheets("試算リスト")
+Set wsMaster = ThisWorkbook.Worksheets("マスタ一覧")
+
+'-----------
+'ヘッダ項目の変数設定
+'-----------
+Dim vInDataファイル As String: vInDataファイル = wsBase.Range("InDataファイル").Value
+
+'-----------
+'データExcel初期設定
+'-----------
+Dim wbData As Workbook
+Dim wsDataDemand As Worksheet
+Dim wsDataSupply As Worksheet
+Dim wsDataPrice As Worksheet
+
+'需要・発電データExcel
+Set wbData = Workbooks.Open(ThisWorkbook.Path & "\" & vInDataファイル)
+Set wsDataDemand = wbData.Worksheets("需要")
+Set wsDataSupply = wbData.Worksheets("発電")
+Set wsDataPrice = wbData.Worksheets("【料金メニュー一覧】")
+
+
+'-----------
+'各項目の位置変数設定
+'-----------
+Dim cOut需要マスタ As Long: cOut需要マスタ = wsMaster.Range("需要マスタ基点").Column
+Dim cOut発電マスタ As Long: cOut発電マスタ = wsMaster.Range("発電マスタ基点").Column
+Dim cOut料金マスタ As Long: cOut料金マスタ = wsMaster.Range("料金マスタ基点").Column
+Dim rOutデータ基準行 As Long: rOutデータ基準行 = wsMaster.Range("需要マスタ基点").Row
+
+Dim cIn需要マスタ As Long: cIn需要マスタ = wsDataDemand.Range("基点需要マスタ").Column
+Dim rIn需要マスタ As Long: rIn需要マスタ = wsDataDemand.Range("基点需要マスタ").Row
+Dim cIn発電マスタ As Long: cIn発電マスタ = wsDataSupply.Range("基点発電マスタ").Column
+Dim rIn発電マスタ As Long: rIn発電マスタ = wsDataSupply.Range("基点発電マスタ").Row
+Dim cIn料金マスタ As Long: cIn料金マスタ = wsDataPrice.Range("基点料金マスタ").Column
+Dim rIn料金マスタ As Long: rIn料金マスタ = wsDataPrice.Range("基点料金マスタ").Row
+
+
+Dim i As Long
+
+'-----------
+'需要マスタ転記
+'-----------
+i = 1
+
+Do While wsDataDemand.Cells(rIn需要マスタ, cIn需要マスタ + i).Value <> ""
+    wsMaster.Cells(rOutデータ基準行 + i, cOut需要マスタ).Value = wsDataDemand.Cells(rIn需要マスタ, cIn需要マスタ + i).Value
+    i = i + 1
+Loop
+
+'-----------
+'発電マスタ転記
+'-----------
+i = 1
+
+Do While wsDataSupply.Cells(rIn発電マスタ, cIn発電マスタ + i).Value <> ""
+    wsMaster.Cells(rOutデータ基準行 + i, cOut発電マスタ).Value = wsDataSupply.Cells(rIn発電マスタ, cIn発電マスタ + i).Value
+    i = i + 1
+Loop
+
+'-----------
+'料金マスタ転記
+'-----------
+i = 1
+
+Do While wsDataPrice.Cells(rIn料金マスタ + i, cIn料金マスタ).Value <> ""
+    wsMaster.Cells(rOutデータ基準行 + i, cOut料金マスタ).Value = wsDataPrice.Cells(rIn料金マスタ + i, cIn料金マスタ).Value
+    i = i + 1
+Loop
+
+
+
+'-----------
+'終了処理
+'-----------
+
+wbData.Close savechanges:=False
+
+'自動再計算再開
+Application.Calculation = xlCalculationAutomatic    '自動計算
+Application.ScreenUpdating = True                   '画面更新On
+
+MsgBox "処理時間:" & Format(Now - ExecStartTime, "nn:ss")
+
+End Sub

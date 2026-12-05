@@ -1,0 +1,68 @@
+Attribute VB_Name = "Module1"
+'-----------
+'グローバル変数
+'-----------
+Dim wbSpot As Workbook
+Dim wbData As Workbook
+
+Option Explicit
+Private Declare PtrSafe Function URLDownloadToFile Lib "urlmon" Alias "URLDownloadToFileA" _
+   (ByVal pCaller As Long, _
+    ByVal szURL As String, _
+    ByVal szFileName As String, _
+    ByVal dwReserved As Long, _
+    ByVal lpfnCB As Long) As Long
+
+Sub JEPXデータ取込2021()
+Dim lngRes As Long
+Dim strURL As String
+Dim strPath As String
+     
+    strPath = ThisWorkbook.Path & "\spot_2021.csv"
+    strURL = "http://jepx.org/market/excel/spot_2021.csv"
+    
+    lngRes = URLDownloadToFile(0, strURL, strPath, 0, 0)
+     
+ Call データ貼付け
+
+    If lngRes = 0 Then
+        MsgBox "終了しました"
+    Else
+        MsgBox "ファイルをダウンロードできませんでした"
+    End If
+    
+    
+End Sub
+
+Sub データ貼付け()
+
+    Dim SetFile As String
+    Dim wbData, wbSpot As Workbook
+    Dim endRow As Long
+
+    Set wbData = ActiveWorkbook
+
+    Application.DisplayAlerts = False
+       
+    SetFile = ThisWorkbook.Path & "\spot_2021.csv"  'DLファイル
+    
+    Workbooks.Open FileName:=SetFile, ReadOnly:=True, UpdateLinks:=0
+    Set wbSpot = Workbooks.Open(SetFile)
+    endRow = Cells(Rows.Count, 15).End(xlUp).Row
+
+        wbSpot.Worksheets("spot_2021").Range(Range("G2"), Cells(endRow, 15)).Copy
+        
+        wbData.Worksheets("JEPX").Range("InData").PasteSpecial xlPasteValues
+        
+        Application.CutCopyMode = False  'コピー切り取りを解除
+        
+        wbSpot.Close False  '取り込み先のファイルを閉じる
+    
+    Application.DisplayAlerts = True
+    
+End Sub
+
+
+
+
+

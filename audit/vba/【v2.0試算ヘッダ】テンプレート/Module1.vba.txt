@@ -1,0 +1,330 @@
+Attribute VB_Name = "Module1"
+'-----------
+'グローバル変数
+'-----------
+'試算実行Excel
+Dim wsBase As Worksheet
+
+'試算本体Excel
+Dim wbSim As Workbook
+Dim wsSimSum As Worksheet
+Dim wsSimMain As Worksheet
+Dim wsSimFee As Worksheet
+
+'需要・発電データExcel
+Dim wbData As Workbook
+Dim wsData As Worksheet
+Dim wsDataMonth As Worksheet
+
+'その他
+Dim ExecStartTime As Date
+
+
+'**************************************************
+'Sub 試算実行
+'**************************************************
+Sub 試算実行()
+
+Dim RC As Integer
+RC = MsgBox("試算処理を開始します", vbYesNo + vbQuestion)
+    If RC = vbNo Then
+                MsgBox "処理を中断します"
+                Exit Sub  'プログラムを終了します。
+    End If
+
+'処理開始時間記録
+ExecStartTime = Now
+
+'自動再計算停止
+Application.Calculation = xlCalculationManual       '手動計算
+Application.ScreenUpdating = False                  '画面更新Off
+
+'試算実行Excel
+Set wsBase = ThisWorkbook.Worksheets("試算リスト")
+
+'-----------
+'ヘッダ項目の変数設定
+'-----------
+Dim vIn試算テンプレート As String: vIn試算テンプレート = wsBase.Range("In試算テンプレート").Value
+Dim vInDataファイル As String: vInDataファイル = wsBase.Range("InDataファイル").Value
+Dim vIn試算備考 As String: vIn試算備考 = wsBase.Range("In試算備考").Value
+Dim vInファイルPrefix As String: vInファイルPrefix = wsBase.Range("InファイルPrefix").Value
+Dim vInJEPXFrom As Date: vInJEPXFrom = wsBase.Range("InJEPXFrom").Value
+Dim vInJEPXTo As Date: vInJEPXTo = wsBase.Range("InJEPXTo").Value
+
+Dim vInファイル保存フォルダ As String
+If wsBase.Range("Inファイル保存フォルダ").Value = "" Then
+    vInファイル保存フォルダ = ""
+Else
+    vInファイル保存フォルダ = wsBase.Range("Inファイル保存フォルダ").Value & "\"
+End If
+
+'-----------
+'処理対象ファイル初期設定
+'-----------
+'試算本体Excel
+Set wbSim = Workbooks.Open(ThisWorkbook.Path & "\" & vIn試算テンプレート)
+Set wsSimSum = wbSim.Worksheets("試算概要")
+Set wsSimMain = wbSim.Worksheets("試算メイン")
+Set wsSimFee = wbSim.Worksheets("【料金試算】")
+Set wsSimMenu = wbSim.Worksheets("【比較料金メニュー】")
+
+'需要・発電データExcel
+Set wbData = Workbooks.Open(ThisWorkbook.Path & "\" & vInDataファイル)
+Set wsData = wbData.Worksheets("参照データ")
+Set wsDataMonth = wbData.Worksheets("月次ベース展開")
+Set wsDataMenuList = wbData.Worksheets("【料金メニュー一覧】")
+Set wsDataMenu3Range = wbData.Worksheets("【料金メニュー三段階】")
+Set wsDataMenuMix = wbData.Worksheets("【料金メニュー季時別】")
+
+'-----------
+'各項目の位置変数設定
+'-----------
+Dim cInエリア As Long: cInエリア = wsBase.Range("Inエリア").Column
+Dim cIn電圧区分 As Long: cIn電圧区分 = wsBase.Range("In電圧区分").Column
+Dim cInSubフォルダ As Long: cInSubフォルダ = wsBase.Range("InSubフォルダ").Column
+Dim cIn施設ID As Long: cIn施設ID = wsBase.Range("In施設ID").Column
+Dim cIn施設名 As Long: cIn施設名 = wsBase.Range("In施設名").Column
+Dim cIn備考 As Long: cIn備考 = wsBase.Range("In備考").Column
+
+Dim cIn需要モデル As Long: cIn需要モデル = wsBase.Range("In需要モデル").Column
+Dim cIn使用量 As Long: cIn使用量 = wsBase.Range("In使用量").Column
+Dim cIn基準検針日 As Long: cIn基準検針日 = wsBase.Range("In基準検針日").Column
+Dim cIn月別展開 As Long: cIn月別展開 = wsBase.Range("In月別展開").Column
+Dim cIn使用量1月 As Long: cIn使用量1月 = wsBase.Range("In使用量1月").Column
+
+Dim cIn発電モデル As Long: cIn発電モデル = wsBase.Range("In発電モデル").Column
+Dim cIn発電量 As Long: cIn発電量 = wsBase.Range("In発電量").Column
+Dim cInPV容量 As Long: cInPV容量 = wsBase.Range("InPV容量").Column
+Dim cIn基準検針日_発電 As Long: cIn基準検針日_発電 = wsBase.Range("In基準検針日_発電").Column
+Dim cIn月別展開_発電 As Long: cIn月別展開_発電 = wsBase.Range("In月別展開_発電").Column
+Dim cIn発電量1月 As Long: cIn発電量1月 = wsBase.Range("In発電量1月").Column
+
+Dim cIn蓄電容量 As Long: cIn蓄電容量 = wsBase.Range("In蓄電容量").Column
+Dim cIn蓄電PCS容量 As Long: cIn蓄電PCS容量 = wsBase.Range("In蓄電PCS容量").Column
+
+Dim cIn比較メニュー As Long: cIn比較メニュー = wsBase.Range("In比較メニュー").Column
+Dim cInJEPX期間開始指定 As Long: cInJEPX期間開始指定 = wsBase.Range("InJEPX期間開始指定").Column
+Dim cIn燃調費期間開始日 As Long: cIn燃調費期間開始日 = wsBase.Range("In燃調費期間開始日").Column
+Dim cIn相対契約 As Long: cIn相対契約 = wsBase.Range("In相対契約").Column
+Dim cIn燃調単価上書 As Long: cIn燃調単価上書 = wsBase.Range("In燃調単価上書").Column
+Dim cIn契約電力 As Long: cIn契約電力 = wsBase.Range("In契約電力").Column
+Dim cIn力率 As Long: cIn力率 = wsBase.Range("In力率").Column
+Dim cInSS基本単価 As Long: cInSS基本単価 = wsBase.Range("InSS基本単価").Column
+Dim cInSS電力量単価 As Long: cInSS電力量単価 = wsBase.Range("InSS電力量単価").Column
+Dim cIn売電単価 As Long: cIn売電単価 = wsBase.Range("In売電単価").Column
+
+Dim cOut使用量 As Long: cOut使用量 = wsBase.Range("Out使用量").Column
+Dim cOut発電量 As Long: cOut発電量 = wsBase.Range("Out発電量").Column
+Dim cOut買電量 As Long: cOut買電量 = wsBase.Range("Out買電量").Column
+Dim cOut自家消費量 As Long: cOut自家消費量 = wsBase.Range("Out自家消費量").Column
+Dim cOut余剰売電量 As Long: cOut余剰売電量 = wsBase.Range("Out余剰売電量").Column
+Dim cOut最大買電電力 As Long: cOut最大買電電力 = wsBase.Range("Out最大買電電力").Column
+Dim cOut最大需要電力 As Long: cOut最大需要電力 = wsBase.Range("Out最大需要電力").Column
+
+Dim cOut平均調達単価 As Long: cOut平均調達単価 = wsBase.Range("Out平均調達単価").Column
+Dim cOut平均売却単価 As Long: cOut平均売却単価 = wsBase.Range("Out平均売却単価").Column
+Dim cOut売上比較 As Long: cOut売上比較 = wsBase.Range("Out売上比較").Column
+Dim cOut売上SD As Long: cOut売上SD = wsBase.Range("Out売上SD").Column
+Dim cOut電力調達費 As Long: cOut電力調達費 = wsBase.Range("Out電力調達費").Column
+Dim cOut託送費 As Long: cOut託送費 = wsBase.Range("Out託送費").Column
+Dim cOut粗利 As Long: cOut粗利 = wsBase.Range("Out粗利").Column
+
+Dim cOut比較料金 As Long: cOut比較料金 = wsBase.Range("Out比較料金").Column
+Dim cOutSS料金 As Long: cOutSS料金 = wsBase.Range("OutSS料金").Column
+Dim cOut売電収入 As Long: cOut売電収入 = wsBase.Range("Out売電収入").Column
+
+Dim c作成対象 As Long: c作成対象 = wsBase.Range("作成対象").Column
+
+Dim cDataIn使用量1月 As Long: cDataIn使用量1月 = wsData.Range("In使用量1月").Column
+Dim rDataIn使用量1月 As Long: rDataIn使用量1月 = wsData.Range("In使用量1月").Row
+
+Dim cDataIn発電量1月 As Long: cDataIn発電量1月 = wsData.Range("In発電量1月").Column
+Dim rDataIn発電量1月 As Long: rDataIn発電量1月 = wsData.Range("In発電量1月").Row
+
+Dim cDataIn燃調費1月 As Long: cDataIn燃調費1月 = wsData.Range("In燃調費1月").Column
+Dim rDataIn燃調費1月 As Long: rDataIn燃調費1月 = wsData.Range("In燃調費1月").Row
+
+Dim c基点Data As Long: c基点Data = wsData.Range("基点Data").Column
+Dim r基点Data As Long: r基点Data = wsData.Range("基点Data").Row
+
+Dim c基点SimMain As Long: c基点SimMain = wsSimMain.Range("基点SimMain").Column
+Dim r基点SimMain As Long: r基点SimMain = wsSimMain.Range("基点SimMain").Row
+
+Dim cSimFeeIn燃調費1月 As Long: cSimFeeIn燃調費1月 = wsSimFee.Range("In燃調費１月").Column
+Dim rSimFeeIn燃調費1月 As Long: rSimFeeIn燃調費1月 = wsSimFee.Range("In燃調費１月").Row
+
+
+'-----------
+'処理対象行でループ
+'-----------
+Dim i As Long
+i = wsBase.Range("作成対象").Row + 1
+
+Dim vSubフォルダ As String
+    
+Do While wsBase.Cells(i, cIn施設名).Value <> ""
+
+    If wsBase.Cells(i, c作成対象).Value <> "" Then '「作成対象」がNULLでない場合のみ実行
+        
+        'データ設定(データExcel/条件等)
+        wsData.Range("Inエリア") = wsBase.Cells(i, cInエリア).Value
+        wsData.Range("In需要モデル") = wsBase.Cells(i, cIn需要モデル).Value
+        wsData.Range("In使用量") = wsBase.Cells(i, cIn使用量).Value
+        wsData.Range("In基準検針日") = wsBase.Cells(i, cIn基準検針日).Value
+        wsData.Range("In月別展開") = wsBase.Cells(i, cIn月別展開).Value
+        wsData.Range("In使用量1月") = wsBase.Cells(i, cIn使用量1月).Value
+        wsData.Range(wsData.Cells(rDataIn使用量1月, cDataIn使用量1月), wsData.Cells(rDataIn使用量1月, cDataIn使用量1月 + 11)).Value _
+            = wsBase.Range(wsBase.Cells(i, cIn使用量1月), wsBase.Cells(i, cIn使用量1月 + 11)).Value
+        
+        wsData.Range("In発電モデル") = wsBase.Cells(i, cIn発電モデル).Value
+        wsData.Range("In発電量") = wsBase.Cells(i, cIn発電量).Value
+        wsData.Range("In相対契約") = wsBase.Cells(i, cIn相対契約).Value
+        wsData.Range("In基準検針日_発電") = wsBase.Cells(i, cIn基準検針日_発電).Value
+        wsData.Range("In月別展開_発電") = wsBase.Cells(i, cIn月別展開_発電).Value
+        wsData.Range("In発電量1月") = wsBase.Cells(i, cIn発電量1月).Value
+        wsData.Range(wsData.Cells(rDataIn発電量1月, cDataIn発電量1月), wsData.Cells(rDataIn発電量1月, cDataIn発電量1月 + 11)).Value _
+            = wsBase.Range(wsBase.Cells(i, cIn発電量1月), wsBase.Cells(i, cIn発電量1月 + 11)).Value
+        
+        
+        If wsBase.Cells(i, cInJEPX期間開始指定).Value = "" Then
+            wsData.Range("InJEPX期間開始日") = vInJEPXFrom
+        Else
+            wsData.Range("InJEPX期間開始日") = wsBase.Cells(i, cInJEPX期間開始指定).Value
+        End If
+        
+        wsData.Range("In燃調費期間開始日") = wsBase.Cells(i, cIn燃調費期間開始日).Value
+        wsData.Range("In電圧区分") = wsBase.Cells(i, cIn電圧区分).Value
+        
+        'データ設定(データExcel/料金メニュー関連条件)
+        wsDataMenuList.Range("In料金メニュー") = wsBase.Cells(i, cIn比較メニュー).Value
+     
+        'Excel計算実行(データExcel)
+         wsData.Calculate
+         wsDataMonth.Calculate
+         wsData.Calculate
+
+        'データ設定(試算本体Excel-試算概要)
+        wsSimSum.Range("In試算テンプレート") = vIn試算テンプレート
+        wsSimSum.Range("In試算備考") = vIn試算備考
+        wsSimSum.Range("Inエリア") = wsBase.Cells(i, cInエリア).Value
+        wsSimSum.Range("In電圧区分") = wsBase.Cells(i, cIn電圧区分).Value
+        wsSimSum.Range("In施設名") = wsBase.Cells(i, cIn施設名).Value
+        wsSimSum.Range("In備考") = wsBase.Cells(i, cIn備考).Value
+        
+        wsSimSum.Range("In需要データ") = wsBase.Cells(i, cIn需要モデル).Value & "  [" & Format(wsData.Range("Out需要From").Value, "yyyy年mm月") & "～" & Format(wsData.Range("Out需要To").Value, "yyyy年mm月") & "]"
+        wsSimSum.Range("In需要期間From") = wsData.Range("Out需要From").Value
+        wsSimSum.Range("In発電データ") = wsBase.Cells(i, cIn発電モデル).Value
+'        wsSimSum.Range("InJEPXデータ") = "JEPX" & wsBase.Cells(i, cInエリア).Value & "  [" & Format(wsData.Range("InJEPX期間開始日").Value, "yyyy年mm月") & "～" & Format(wsData.Range("InJEPX期間To").Value, "yyyy年mm月") & "]"
+        
+ If wsBase.Cells(i, cIn相対契約).Value <> "" Then
+            wsSimSum.Range("InJEPXデータ") = wsBase.Cells(i, cIn相対契約).Value
+        Else
+            wsSimSum.Range("InJEPXデータ") = "JEPX" & wsBase.Cells(i, cInエリア).Value & "  [" & Format(wsData.Range("InJEPX期間開始日").Value, "yyyy年mm月") & "～" & Format(wsData.Range("InJEPX期間To").Value, "yyyy年mm月") & "]"
+        End If
+        
+        
+        
+        If wsData.Range("In燃調費期間開始日").Value = "" Then
+            wsSimSum.Range("In燃調費データ") = ""
+        Else
+            wsSimSum.Range("In燃調費データ") = wsBase.Cells(i, cInエリア).Value & wsBase.Cells(i, cIn電圧区分).Value _
+            & "  [" & Format(wsData.Range("In燃調費期間開始日").Value, "yyyy年mm月") & "～" & Format(wsData.Range("In燃調費期間開始日To").Value, "yyyy年mm月") & "]"
+        End If
+        
+        wsSimSum.Range("InPV容量") = wsBase.Cells(i, cInPV容量).Value
+        wsSimSum.Range("In蓄電容量") = wsBase.Cells(i, cIn蓄電容量).Value
+        wsSimSum.Range("In蓄電PCS容量") = wsBase.Cells(i, cIn蓄電PCS容量).Value
+
+        wsSimSum.Range("In比較メニュー") = wsBase.Cells(i, cIn比較メニュー).Value
+        wsSimSum.Range("In燃調単価上書") = wsBase.Cells(i, cIn燃調単価上書).Value
+        wsSimSum.Range("In契約電力") = wsBase.Cells(i, cIn契約電力).Value
+        wsSimSum.Range("In力率") = wsBase.Cells(i, cIn力率).Value
+        wsSimSum.Range("InSS基本単価") = wsBase.Cells(i, cInSS基本単価).Value
+        wsSimSum.Range("InSS電力量単価") = wsBase.Cells(i, cInSS電力量単価).Value
+        wsSimSum.Range("In売電単価") = wsBase.Cells(i, cIn売電単価).Value
+
+        'データ設定(試算本体Excel-試算メイン)
+        wsSimMain.Range("InBox需要データ").Value = wsData.Range("OutBox需要データ").Value
+        wsSimMain.Range("InBox発電データ").Value = wsData.Range("OutBox発電データ").Value
+        wsSimMain.Range("InBoxJEPXデータ").Value = wsData.Range("OutBoxJEPXデータ").Value
+           
+        'データ設定(試算本体Excel-料金試算)
+        wsSimFee.Range(wsSimFee.Cells(rSimFeeIn燃調費1月, cSimFeeIn燃調費1月), wsSimFee.Cells(rSimFeeIn燃調費1月, cSimFeeIn燃調費1月 + 11)).Value _
+            = wsData.Range(wsData.Cells(rDataIn燃調費1月, cDataIn燃調費1月), wsData.Cells(rDataIn燃調費1月, cDataIn燃調費1月 + 11)).Value
+                 
+        'データ設定(試算本体Excel-料金関連)
+        wsDataMenuList.Calculate
+        wsDataMenu3Range.Calculate
+        wsDataMenuMix.Calculate
+        
+        wsSimMenu.Range("In料金タイプ") = wsDataMenuList.Range("Out料金タイプ")
+        wsSimMenu.Range("InBox三段階メニュー").Value = wsDataMenu3Range.Range("OutBox三段階メニュー").Value
+        wsSimMenu.Range("InBox季時別メニュー").Value = wsDataMenuMix.Range("OutBox季時別メニュー").Value
+        
+        'Excel計算実行(データExcel)
+         wbSim.Worksheets("【エリア別前提】").Calculate
+         wsSimMain.Calculate
+         wbSim.Worksheets("【料金試算】").Calculate
+         wsSimSum.Calculate
+
+        '試算結果サマリ転記
+        wsBase.Cells(i, cOut使用量).Value = wsSimSum.Range("Out使用量")
+        wsBase.Cells(i, cOut発電量).Value = wsSimSum.Range("Out発電量")
+        wsBase.Cells(i, cOut買電量).Value = wsSimSum.Range("Out買電量")
+        wsBase.Cells(i, cOut自家消費量).Value = wsSimSum.Range("Out自家消費量")
+        wsBase.Cells(i, cOut余剰売電量).Value = wsSimSum.Range("Out余剰売電量")
+        wsBase.Cells(i, cOut最大買電電力).Value = wsSimSum.Range("Out最大買電電力")
+        wsBase.Cells(i, cOut最大需要電力).Value = wsSimSum.Range("Out最大需要電力")
+        
+        wsBase.Cells(i, cOut平均調達単価).Value = wsSimSum.Range("Out平均調達単価")
+        wsBase.Cells(i, cOut平均売却単価).Value = wsSimSum.Range("Out平均売却単価")
+        wsBase.Cells(i, cOut売上比較).Value = wsSimSum.Range("Out売上比較")
+        wsBase.Cells(i, cOut売上SD).Value = wsSimSum.Range("Out売上SD")
+        wsBase.Cells(i, cOut電力調達費).Value = wsSimSum.Range("Out電力調達費")
+        wsBase.Cells(i, cOut託送費).Value = wsSimSum.Range("Out託送費")
+        wsBase.Cells(i, cOut粗利).Value = wsSimSum.Range("Out粗利")
+        
+        wsBase.Cells(i, cOut比較料金).Value = wsSimSum.Range("Out比較料金")
+        wsBase.Cells(i, cOutSS料金).Value = wsSimSum.Range("OutSS料金")
+        wsBase.Cells(i, cOut売電収入).Value = wsSimSum.Range("Out売電収入")
+                
+        '-----------
+        '試算結果Excel保存
+        '-----------
+        If wsBase.Cells(i, cInSubフォルダ).Value = "" Then
+            vSubフォルダ = ""
+        Else
+            vSubフォルダ = wsBase.Cells(i, cInSubフォルダ).Value & "\"
+        End If
+        
+        wbSim.SaveCopyAs ThisWorkbook.Path & "\" & vInファイル保存フォルダ & vSubフォルダ & _
+                           vInファイルPrefix & wsBase.Cells(i, cIn施設ID).Value & "_" & wsBase.Cells(i, cIn施設名).Value & _
+                           "_" & Format(Date, "yyyymmdd") & ".xlsx"
+    
+    
+    End If
+
+
+    i = i + 1
+
+Loop
+
+'終了処理
+
+wbSim.Close savechanges:=True
+wbData.Close savechanges:=True
+
+'自動再計算再開
+Application.Calculation = xlCalculationAutomatic    '自動計算
+Application.ScreenUpdating = True                   '画面更新On
+
+MsgBox "処理時間:" & Format(Now - ExecStartTime, "nn:ss")
+
+End Sub
+
+
+
+
+
+
