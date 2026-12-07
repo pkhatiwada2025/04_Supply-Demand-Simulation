@@ -4,7 +4,7 @@ from engine import Battery,simulate,check_timestamps,flat_chp
 import math
 from legacy import read_legacy_result
 st.set_page_config(page_title='需給シミュレーション',layout='wide')
-st.title('需給シミュレーション | Prototype 0.1')
+st.title('需給シミュレーション_V0.1')
 st.caption('PV・CHP・蓄電池 — physical energy simulation only / 料金計算未実装')
 with st.sidebar:
     st.header('蓄電池条件 / Battery')
