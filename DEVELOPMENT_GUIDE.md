@@ -1371,6 +1371,32 @@ Avoid rewriting shared branch history.
 These commands should not be used during routine
 development without understanding their consequences.
 
+### 10.11 Exit the Git Pager
+
+Commands such as git diff, git diff --staged and git log
+may open a pager (less) when displaying long outputs.
+
+This is normal behavior and does not indicate an error.
+
+| Key | Purpose |
+|---|---|
+| Q | Quit pager and return to terminal |
+| Space | Scroll down one page |
+| B | Scroll up one page |
+| Enter | Scroll down one line |
+| G | Go to the end |
+| g | Go to the beginning |
+| / | Search for text |
+
+Useful alternative commands:
+
+- `git diff --staged --stat`: Display a short summary.
+- `git diff --staged --name-only`: List staged files.
+- `git --no-pager diff --staged`: Display without pager.
+
+Exiting the pager does not modify files, cancel staging
+or change the Git repository.
+
 ---
 
 ## 11. VS Code Operations
