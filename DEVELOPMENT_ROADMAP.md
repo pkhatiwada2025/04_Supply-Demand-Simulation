@@ -1,11 +1,11 @@
 # Supply–Demand Simulation — Development Roadmap
 
 **Smart Solar / EPC Engineering**  
-**Document revision:** 1.0 | **Prepared:** 2026-12-08 | **Status:** Proposed, living document  
+**Document revision:** 1.1 | **Prepared:** 2026-12-08 | **Status:** Proposed, living document  
 **Repository:** `04_Supply-Demand-Simulation` | **Current application:** V0.2 (working prototype, under review)  
-**Next target:** V0.3 — Quick annual-input simulation (internal review)
+**Next target:** V0.3a — Basic preliminary simulation (Friday 2026-12-11 demo target); V0.3b — Regional preliminary simulation
 
-> **Current focus:** Preserve V0.2, understand and verify the existing physical calculation engine, then deliver the smallest useful annual-input simulation. Do not implement all future input methods at once. This is a roadmap, not approval of the proposed engineering assumptions or a release of new application code.
+> **Current focus:** Preserve V0.2, understand and verify the existing physical calculation engine, then deliver the smallest useful annual-input simulation (V0.3a). Add regional weather and reference demand profiles in V0.3b; do not make them a prerequisite for Friday. Do not implement all future input methods at once. This is a roadmap, not approval of the proposed engineering assumptions or a release of new application code.
 
 ## 1. Purpose and development principles
 
@@ -40,6 +40,9 @@ The current local branch, commit and test results must be checked before startin
 | D-04 | Annual PV/CHP reference profiles | Daylight-only illustrative PV pattern; flat CHP as an explicit approximation or scheduled profile in later milestone |
 | D-05 | Grid charging, export and CHP control | Preserve V0.2 self-consumption dispatch unless requirements change; distinguish source attribution from operational control |
 | D-06 | Data licensing, hosting and review access | Company-authorized local files and restricted hosting; confirm permissions before integration |
+| D-07 | Regional reference profiles | Pilot Kanto and one contrasting region; confirm station, reference installation, temperature model, permitted redistribution |
+| D-08 | Demand profile library | Use approved, anonymized gross-demand projects; group by facility type; validate profiles on held-out projects |
+| D-09 | Legacy report export | Inspect template fidelity on copies; choose Excel automation or report-only template after validation |
 
 ## 3. System architecture and data flow
 
@@ -83,10 +86,10 @@ Input sources are selected independently; no need to build a separate engine or 
 
 | Input | Quick estimate (V0.3) | Profile-based (V0.4–0.5) | Weather-based / future (V0.6+) |
 |---|---|---|---|
-| Demand | Annual kWh + reference shape | Normalized 30-min; raw utility data; hourly approximation | Monthly totals, approved facility template library |
-| PV | None or annual kWh + illustrative daylight shape | PVsyst hourly/30-min; normalized or measured generation | NEDO-derived shape scaled to annual target, or modeled annual yield from site/capacity |
+| Demand | Annual kWh + synthetic or project-derived shape | Normalized 30-min; raw utility data; hourly approximation | Monthly totals, approved facility template library |
+| PV | None or annual kWh + synthetic or regional NEDO shape | PVsyst hourly/30-min; normalized or measured generation | Site-specific NEDO-derived shape or modeled annual yield from site/capacity |
 | CHP | None or annual kWh + explicit flat approximation | Imported profile; rated kW, hours, scheduled maintenance, monthly targets | Multiple units, heat-led control later |
-| Site | Optional project/site description | Optional location metadata | GPS/site selection, tilt, azimuth, capacity, climate assumptions |
+| Site | Optional project/site description; region required for regional profile | Optional location metadata | GPS/site selection, tilt, azimuth, capacity, climate assumptions |
 | Financial | Off | Off | Optional JEPX/tariff module after physical validation |
 
 Examples: raw demand + annual PV + no CHP; annual demand + PVsyst hourly + CHP profile; normalized demand + NEDO PV + scheduled CHP. Every supported combination passes through the same normalizer and engine. Show the source and limitations **per input**, not an unsupported overall accuracy percentage. A weather-based PV estimate is not automatically more accurate than PVsyst or measured data; actual data also has period and metering limitations.
@@ -109,20 +112,20 @@ flowchart TD
     J --> A
 ```
 
-Keep work small: one feature branch or short task at a time, one clearly defined output, a small test and a brief demonstration. Each milestone may be split into smaller work sessions. Do not assign calendar deadlines until workload and review availability are known.
+Keep work small: one feature branch or short task at a time, one clearly defined output, a small test and a brief demonstration. Each milestone may be split into smaller work sessions. Treat dates as review targets, not promises; restrict scope rather than bypass verification.
 
 ## 5. Milestones and version sequence
 
-Application versions below are proposed review milestones, not promises of dates or completed functionality. V0.3 combines engine verification and the user's desired first usable annual-input release. This supersedes the earlier sequence where V0.3 was verification only; the remaining work has been divided to make the first release achievable.
+Application versions below are proposed review milestones, not promises of dates or completed functionality. Revision 1.1 supersedes the V0.3a/b labels in revision 1.0: V0.3a now includes baseline verification, basic annual generators and a usable GUI; V0.3b adds regional reference data. V0.3 is the combined preliminary review milestone. Friday 2026-12-11 is a demo target, not a validated engineering release deadline.
 
 ```mermaid
 flowchart TD
-    A[V0.2 - UI baseline] --> B[V0.3a - Verify existing engine]
-    B --> C[V0.3b - Annual input generators]
-    C --> D[V0.3 - Quick estimate review release]
+    A[V0.2 - UI baseline] --> B[V0.3a - Verify engine and basic annual-input GUI]
+    B --> C[V0.3b - Regional PV and reference demand]
+    C --> D[V0.3 - Preliminary review release]
     D --> E[V0.4 - Independent profile imports]
     E --> F[V0.5 - Raw demand and scheduled CHP]
-    F --> G[V0.6 - NEDO shape and site PV estimate]
+    F --> G[V0.6 - Site-specific NEDO shape and yield]
     G --> H[V0.7 - Reports and scenario comparison]
     H --> I[V0.8 - Financial and JEPX analysis]
     I --> J[V0.9 - Internal pilot and deployment]
@@ -133,7 +136,9 @@ flowchart TD
 |---|---|---|---|
 | V0.1 | Excel-to-Python migration | Basic physical simulation | Historical prototype |
 | V0.2 | Corporate GUI and Excel-style reporting | Existing profiles and sample dashboard | Implemented; under review |
-| V0.3 | Quick annual-input simulation | Enter three annual totals and battery settings; calculate and view results | Next |
+| V0.3a | Basic preliminary simulation | Annual totals, synthetic distributions, battery settings and usable GUI | Friday demo target |
+| V0.3b | Regional preliminary simulation | Annual totals with regional NEDO and approved demand templates | Next; optional Friday stretch |
+| V0.3 | Combined preliminary review milestone | Both preliminary methods validated for stated assumptions | Planned |
 | V0.4 | Independent profile imports | Mix annual values with normalized or PVsyst profiles | Planned |
 | V0.5 | Real demand and CHP schedules | Import utility files and generate maintenance-aware CHP | Planned |
 | V0.6 | NEDO-based preliminary PV | Estimate site-dependent generation without PVsyst | Planned |
@@ -142,7 +147,9 @@ flowchart TD
 | V0.9 | Controlled internal pilot | Browser access and documented feedback | Planned |
 | V1.0 | Approved engineering application | Validated and documented internal standard | Planned |
 
-### V0.3a — Verify the existing engine (first development activity)
+### V0.3a — Basic preliminary simulation
+
+#### A1. Verify the existing engine (first activity)
 
 **Objective:** understand what the program actually calculates before adding inputs. No major GUI rewrite.
 
@@ -155,9 +162,9 @@ flowchart TD
 
 **Acceptance:** documented hand calculations match; original tests pass; interval regression evidence is saved with tolerances and explanations; energy conservation, SOC and PCS limits verified. Any unresolved material discrepancy blocks an engineering-reviewed release. Suggested initial absolute test tolerance for full-precision per-interval energy is 1e-6 kWh, subject to source precision and engineering agreement; do not silently round data. No requirement for perfect real-world forecasting here.
 
-**Review output:** one short calculation note + test results + V0.2 baseline. V0.3a is an internal checkpoint, not necessarily a user-facing version.
+**Review output:** one short calculation note + test results + V0.2 baseline. A1 is an internal checkpoint within V0.3a.
 
-### V0.3b — Generate annual-input profiles
+#### A2. Generate annual-input profiles
 
 **Objective:** use real user-entered annual totals instead of fixed demo totals, while preserving the physical engine.
 
@@ -169,7 +176,7 @@ flowchart TD
 
 **Acceptance:** any valid annual target is preserved to agreed numerical precision; generated profiles are inspectable and no invalid profiles reach engine. If reference shape weights sum to zero, reject a positive energy target. Flat CHP is labeled as an approximation and must not exceed rated power if supplied.
 
-### V0.3 — First usable quick-estimate review release
+#### A3. Integrate basic GUI and review build
 
 **Objective:** a colleague can conduct a preliminary study without Excel or PVsyst.
 
@@ -180,6 +187,22 @@ flowchart TD
 - [ ] Ask one EPC reviewer to complete the workflow with sample data without coaching. Record feedback and fix blocking usability problems.
 
 **Acceptance:** user can enter annual totals and run; known calculations remain unchanged for equivalent input; changing battery settings updates results only after rerun; zero/invalid input handled clearly; annual and monthly totals reconcile; chart units and CSV checked; no financial claims; all screens readable on actual office PC. Publish as *社内レビュー版・概算試算用*, not a final design result.
+
+### V0.3b — Regional preliminary simulation
+
+**Objective:** improve the timing of generation and demand while retaining user-entered annual AC energy totals and the same engine. Independent of live network access.
+
+- [ ] Pilot one Kanto station and one contrasting station (Tohoku or Hokkaido); verify METPV-20 station, reference-year type, available meteorological fields, timestamp convention, units, licensing and redistribution permission. Do not require all regions for the pilot.
+- [ ] Preserve original authorized weather data separately from processed profiles. Use documented reference tilt/azimuth, irradiance transposition where needed, module/cell temperature model and temperature coefficient; avoid applying tilt correction twice if plane-of-array radiation is already supplied. Use a reference PV model with nonnegative outputs and zero night output; document model limitations (snow, shading, clipping, etc.).
+- [ ] Convert hourly energy to two equal half-hour amounts as a first approximation. Normalize nonnegative generation weights to sum to 1.0 for the reference year. Scale to entered annual AC kWh; do not subtract temperature or system losses again from that annual target. Test annual conservation, hourly split conservation and seasonal/daylight shape.
+- [ ] Use approximately five authorized past project gross-demand profiles as a pilot, not a representative nationwide dataset. Inspect units, outages, net imports, calendar, weekday/holiday patterns and missing values. Group by facility type when possible; normalize each annual shape separately before equal-weight averaging (or use documented weights), align weekday/season patterns, retain individual templates and version/provenance. Avoid averaging away peaks and variance; compare averaged vs. individual templates and test held-out projects. No raw customer data in GitHub; assess anonymization/aggregation and permission before distributing derived profiles.
+- [ ] Allow separate selection of PV region and demand profile type. Annual CHP remains explicitly flat; add actual/scheduled profiles in later increments. A regional PV template does not require regional demand data: allow synthetic demand or authorized example-derived demand independently.
+- [ ] Display per-source method, region/station, reference assumptions, profile version and warnings. If a template is missing or unavailable, block the chosen method and offer an explicit alternative; do not silently substitute synthetic data.
+- [ ] Test two regions with identical annual inputs, confirm both annual totals and differences in monthly/daily profiles; verify that same normalized data gives unchanged engine results. Compare with representative PVsyst or measured cases before claiming improved predictive accuracy. Test at least one held-out demand case against estimated supply metrics.
+
+**Acceptance:** pilot can be run offline from versioned authorized profiles; target energy conserved; provenance and limitations visible; no material regression; user can distinguish assumed vs. weather-informed input. National coverage is later expansion, not a pilot gate. If data are not ready, show method as under development.
+
+**V0.3 review milestone:** both A and B workflows meet their gates, with existing combined/legacy import preserved. Friday can demonstrate A alone, or B pilot if verified. Do not label incomplete testing as engineering approval.
 
 ### V0.4 — Independent profile imports
 
@@ -205,9 +228,9 @@ flowchart TD
 
 ### V0.6 — NEDO integration in two increments
 
-**Objective:** useful preliminary PV simulation without PVsyst, with a clear distinction between annual-yield scaling and site-yield estimation.
+**Objective:** extend the V0.3b fixed regional library to site-specific weather inputs and selectable installation conditions, distinguishing annual-yield scaling from absolute site-yield estimation.
 
-- [ ] V0.6a: import a downloaded METPV-20 hourly reference dataset; select site/station, data type/reference year, orientation/tilt as supported. Derive daylight PV shape and scale to a user-entered annual (or monthly) generation target. Temperature correction can affect the shape if used; do not reduce an already specified annual target twice.
+- [ ] V0.6a: extend the regional pilot with a downloaded METPV-20 hourly reference dataset; select site/station, data type/reference year, orientation/tilt as supported. Derive daylight PV shape and scale to a user-entered annual (or monthly) generation target. Temperature correction can affect the shape if used; do not reduce an already specified annual target twice.
 - [ ] V0.6b: estimate absolute AC generation from PV DC capacity (kWp), inverter AC rating (kW), GPS/selected station, tilt, azimuth, irradiance, module temperature model and temperature coefficient, documented system losses and clipping. Consider `pvlib` after reviewing its model/inputs; no duplicate loss assumptions. Use either supplied plane-of-array radiation or a validated transposition method, not both.
 - [ ] Confirm what temperature/weather fields are available in downloaded data and units; handle unavailable fields with explicit documented alternatives or block the model. Map/site link is convenience only; confirm resolved coordinates and station. Check azimuth convention, timezone and typical-weather calendar; record data version and provenance. Use manual downloads before investigating authorized automatic retrieval/caching.
 - [ ] Compare annual yield and monthly/day profiles against representative PVsyst cases; quantify differences with agreed acceptance criteria; test seasonal behavior, zero/night generation, capacity, clipping and temperature response. Never imply equivalence to a site-specific bankable PVsyst report.
@@ -220,7 +243,7 @@ References (public sources, checked 2026-12-08): [NEDO solar radiation database 
 
 **Objective:** easily review, reproduce and communicate results.
 
-- [ ] V0.7a: downloadable PDF with Smart Solar logo, project information, input settings/sources, annual/monthly KPIs, five Excel-style graphs plus SOC, limitations and validation; Excel workbook with inputs, monthly totals, detailed intervals; retain CSV. Early basic report export may be pulled forward if users need it.
+- [ ] V0.7a: downloadable PDF with Smart Solar logo, project information, input settings/sources, annual/monthly KPIs, five Excel-style graphs plus SOC, limitations and validation; Excel workbook with inputs, monthly totals, detailed intervals; retain CSV. Early basic report export may be pulled forward if users need it. Provide browser print-to-PDF as a convenience only; build a dedicated report from a frozen result snapshot for reproducible charts, pagination and Japanese fonts. Add a separate legacy Excel export using a clean template copy and mapped input/result cells. Prefer an isolated report-only workbook or verified native Excel automation for fidelity where installed and authorized; never overwrite originals or rerun legacy macros silently. Test recalculation, charts, formulas, print layout and financial fields. openpyxl may lose unsupported shapes and cannot calculate formulas; do not assume a round-trip is lossless. Native Excel automation is a Windows/local option, not the default for a multiuser server.
 - [ ] V0.7b: save/load scenario settings and profiles or authorized references with version and validation metadata; ensure results can be regenerated, protect customer data. Compare no-battery case, PV capacity, BESS capacity, PCS rating and SOC range using consistent demand and assumptions.
 - [ ] Add stable color mapping, clear KPI definitions/denominators and optional energy flow visualization. Do not claim renewable energy ratio or source-specific self-consumption without tracking battery energy origin. Baselines must use identical input periods and generation unless intentionally varied.
 
@@ -260,9 +283,9 @@ Reference: [JEPX day-ahead market data](https://www.jepx.jp/en/electricpower/mar
 | Field (Japanese【English】) | Type | Initial behavior |
 |---|---|---|
 | 年間需要電力量【Annual demand】 | kWh/year | User entered, nonnegative |
-| 需要パターン【Demand profile】 | Select | Flat or illustrative daytime/weekday pattern; show preview |
+| 需要パターン【Demand profile】 | Select | Flat or illustrative daytime/weekday pattern; V0.3b approved project-derived profiles; show preview |
 | 年間PV発電量【Annual PV generation】 | kWh/year | User entered AC energy; 0 = no PV |
-| PV発電パターン【PV profile】 | Select | Simple daylight-only synthetic shape; same default daily shape initially; seasonality later |
+| PV発電パターン【PV profile】 | Select | V0.3a daylight-only synthetic shape; V0.3b regional NEDO shape |
 | 年間CHP発電量【Annual CHP generation】 | kWh/year | User entered AC electrical energy; 0 = no CHP |
 | CHP発電パターン【CHP profile】 | Select | Explicit annual-average flat output initially; optional rated kW check; scheduling later |
 | 蓄電池・PCS条件【Battery and PCS】 | kWh, kW, % | Existing validated settings or approved new capacity model; no battery toggle |
@@ -280,6 +303,22 @@ Given nonnegative reference weights `w[i]` and annual target `E`, calculate:
 For an explicitly absent source or zero target, generate all zeros. For a positive target require a positive finite weight sum. Demand template may be flat or a simple daytime/weekday weighting. PV weights must be zero at night; a daylight sinusoid is sufficient for the first synthetic case but does not represent weather, seasonality, tilt, clipping or local sunrise/sunset. CHP flat weights represent an average, not an operating schedule. For 288,000 kWh/year and 8,760 h, the flat equivalent power is about 32.88 kW (16.44 kWh per half hour); it is **not** a 40 kW unit operating exactly 7,200 hours. Migrate true on/off scheduling in V0.5. If a user supplies rated power, reject impossible totals and profiles rather than silently clipping/scaling.
 
 Profile generators should not contain battery logic. Preview typical day and monthly totals, and display a warning: `概算試算：推定プロファイルを使用しています。設計確定用ではありません。` Changing battery settings must not change the generated demand/PV/CHP inputs. No numerical accuracy band should be assigned without supporting validation.
+
+### 6.2a Regional reference profile files and method routing
+
+Suggested library layout (not implemented):
+
+```text
+data/reference_profiles/
+  manifest.csv
+  pv/kanto_station_reference_v1.csv
+  pv/tohoku_station_reference_v1.csv
+  demand/daytime_reference_v1.csv
+```
+
+Each normalized CSV contains reference interval start and dimensionless weight; optional month/day/time and diagnostic columns. Manifest records ID, version, source, station, region, source period/reference calendar, units, processing assumptions, validation and permissions. Keep authorized original hourly data outside public Git unless distribution is explicitly permitted; store reproducible preprocessing procedures. No actual source files have been prepared here.
+
+Select region by climate relevance, not geographic midpoint. Candidate regions: Hokkaido, Tohoku, Kanto, Chubu, Hokuriku, Kansai, Chugoku, Shikoku, Kyushu, Okinawa. Reference station examples require verification; start with two. If absolute PV capacity/site details are supplied later, the full model should estimate generation rather than force the annual target unless target-scaling mode is explicitly selected.
 
 ### 6.3 Battery capacity model (pending confirmation)
 
@@ -336,6 +375,37 @@ Keep the Smart Solar corporate theme and logo from V0.2. V0.3 needs only a modes
 - **Run state:** preserve edits across pages, store an immutable result snapshot after successful run, mark stale on input change, prevent exporting stale results as current. Show recoverable error if validation fails.
 - **Review gate:** one colleague should be able to enter values, understand assumptions, run simulation, locate key results and export data without developer guidance. Gather specific feedback; defer nonblocking visual polish to later increments.
 
+### 7.1 Guided source selection (incremental implementation)
+
+Simulation type is a preset, not a separate calculation engine or a guaranteed accuracy grade. The independent data source selectors determine processing. Permit custom mixed inputs; derive data requirements from the chosen adapters rather than enumerating every permutation.
+
+| Preset | Default PV | Default demand | Default CHP | Release |
+|---|---|---|---|---|
+| 簡易概算試算【Basic estimate】 | Annual + synthetic | Annual + synthetic | Annual average/none | V0.3a |
+| 地域別概算試算【Regional estimate】 | Annual + regional NEDO | Annual + reference or synthetic | Annual average/none | V0.3b |
+| 実データ試算【Profile-based】 | PVsyst hourly / 30-min or measured | Normalized/raw actual | Imported/annual/none | V0.4–0.5 |
+| 地点別気象試算【Site-specific weather estimate】 | Site NEDO shape with annual target or absolute yield | Any supported demand | Any supported CHP | V0.6 |
+| カスタム試算【Custom mixed inputs】 | Any supported | Any supported | Any supported | As adapters become available |
+| 既存Excel取込【Legacy import】 | Existing combined Excel | Existing combined Excel | Existing combined Excel | V0.2 baseline |
+
+```mermaid
+flowchart TD
+    P[Project metadata and simulation preset] --> S[Independent PV / demand / CHP methods]
+    S --> C{All selected adapters implemented?}
+    C -->|No| H[Show under development and explicit supported alternative]
+    H --> S
+    C -->|Yes| F[Reveal only required fields and files]
+    F --> G[Battery and operating settings]
+    G --> V{Input validation and preview pass?}
+    V -->|No| F
+    V -->|Yes| R[Run common engine]
+    R --> K[Results and export frozen run]
+```
+
+PV options: none, annual + synthetic/region/site shape, hourly or normalized 30-min AC data, future site capacity/yield estimate. Demand: annual + synthetic or approved template, monthly later, raw/hourly/normalized 30-min. CHP: none, annual average, normalized 30-min, rated output/hours + maintenance schedule. Site: optional metadata in basic/import modes; region required for regional PV; station or confirmed GPS and tilt/azimuth/model inputs for site mode. Keep JEPX area separate from weather region. Project name/ID, location, author, scenario and date appear in report; fields optional unless needed for calculation. A map link is convenience, not a validated coordinate until confirmed.
+
+UI: sequential sections with a clear current step, progress and back/edit controls. Preset suggests source choices; changing a choice updates guidance and marks affected downstream values stale. Show unavailable methods with planned version and a usable alternative; prevent running unsupported combinations. For Friday, one simple input page with ordered sections is enough; do not implement a complex wizard yet. Use bilingual labels, per-source status, explicit Run, input preview, summary first, detailed tabs, and safe export of the last run.
+
 ## 8. Standard milestone verification and release checklist
 
 Copy this checklist for each release. Do not mark an item complete without evidence.
@@ -365,7 +435,20 @@ Follow `ENVIRONMENT_SETUP.md`, `DEVELOPMENT_GUIDE.md`, and `V0.2_UPDATE_GUIDE.md
 | M03-07 | Annual CHP generator | Flat approximation, capacity and energy tests | Planned |
 | M03-08 | Integrate GUI | Independent annual fields, explicit run, result snapshot | Planned |
 | M03-09 | Internal review | User completes quick estimate and submits feedback | Planned |
-| M03-10 | Release V0.3 | Tests, docs, tag, review build and sync | Planned |
+| M03-10 | Release V0.3a | Tests, docs, tag, review build and sync | Planned |
+| M03-11 | Pilot regional PV library | Authorized station data, processed weights, provenance and tests | Planned V0.3b |
+| M03-12 | Pilot reference demand library | Approved project templates, held-out checks, confidentiality | Planned V0.3b |
+| M03-13 | Regional GUI and combined review | Independent source selection, no silent fallback, release evidence | Planned V0.3b |
+
+### 9.1 Friday demonstration plan (2026-12-11)
+
+| Date | Main deliverable | Stop/decision rule |
+|---|---|---|
+| Wed 12-09 | A1 baseline checks and A2 annual profile generators; use existing engine and tests | If material engine issue remains, resolve it before expanding features |
+| Thu 12-10 | A3 annual-input GUI, input preview, results, CSV; manual browser test | Freeze basic demo by end of day if tests pass; regional work only if data and time permit |
+| Fri 12-11 | Demonstrate annual-input flow, no-battery vs battery, changed assumptions, graph results and future menu | Show regional method as planned unless validated; do not present a nonworking option as implemented |
+
+Suggested demonstration inputs: 500,000 kWh demand, 200,000 kWh PV, 288,000 kWh CHP (annual average); approved or existing V0.2 battery settings. Run no battery then a battery case with identical generation/demand. Show annual totals, monthly graph, detailed graph and CSV. Label synthetic profiles, capacity assumptions, initial SOC and finance not implemented. If regional profile pilot passes, show one comparison with unchanged annual energy. No promise of finished features by Friday. Record reviewer feedback and next decision.
 
 ## 10. Document and repository organization
 
@@ -391,13 +474,17 @@ Retain the original Requirements & Development Specification V1.0 as historical 
 |---|---|---|
 | 2026-12-07 | Mori-san discussion: consider PV estimates without PVsyst and capacity/DOD definitions | Reported by user; exact handwritten capacity and SOC policy need confirmation |
 | 2026-12-08 | User requests quick annual-input simulation as first usable release; flexible mixed inputs and incremental releases | User direction |
-| 2026-12-08 | Proposed V0.3a verification, V0.3b profile generation, V0.3 review build; NEDO and finance later | Roadmap proposal for review |
+| 2026-12-08 | Initial proposal: V0.3a verification, V0.3b profile generation; superseded by revision 1.1 | Historical |
+| 2026-12-08 | User proposes regional NEDO data, past-project demand patterns, sequential independent selectors and legacy report export | User idea; staged implementation proposed in revision 1.1 |
 
 | Document revision | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-08 | Initial living roadmap; includes milestone gates, flowcharts, V0.3 scope, GUI standards and backlog |
+| 1.1 | 2026-12-08 | Move basic annual-input release to V0.3a and regional profile library to V0.3b; guided source presets, legacy Excel export, Friday demonstration plan |
 
-Reference basis: Requirements & Development Specification V1.0 (Excel CHP scope); V0.2 update guide and supplied engine; project discussions on 2026-12-07/08. Previous test claims are historical evidence, not tests rerun for this document. No application code or existing document modified. Exact versions, profile assumptions and acceptance thresholds are proposed unless explicitly agreed. Mermaid diagrams are included for GitHub rendering; plain-text workflow and tables remain usable without diagram rendering.
+Reference basis: Requirements & Development Specification V1.0 (Excel CHP scope); V0.2 update guide and supplied engine; project discussions on 2026-12-07/08. Previous test claims are historical evidence, not tests rerun for this document. Revision 1.1 is a new copy of the roadmap; no application code or original file modified. No NEDO data or customer demand profiles downloaded or validated for this revision. Exact versions, profile assumptions and acceptance thresholds are proposed unless explicitly agreed. Mermaid diagrams are included for GitHub rendering; plain-text workflow and tables remain usable without diagram rendering.
+
+Additional reference: [openpyxl 3.1 tutorial](https://openpyxl.readthedocs.io/en/3.1/tutorial.html) (unsupported workbook shapes may be lost when saving).
 
 ## 12. New ideas and feedback (append here)
 
@@ -409,6 +496,9 @@ Add new ideas at the bottom. Keep them here until evaluated; do not automaticall
 | I-002 | 2026-12-08 | PV/BESS/PCS sizing scenario comparison | Rapid design alternatives | V0.7 | Proposed |
 | I-003 | 2026-12-08 | Multiple CHP units, fuel and heat recovery, CO2 | More complete CHP assessment | After core scope / finance | Backlog |
 | I-004 | 2026-12-08 | Export limits, grid charging, peak shaving, market dispatch | Alternative operational controls | Future | Backlog; new dispatch model |
+| I-005 | 2026-12-08 | Offline regional NEDO and project-derived demand profiles | Weather-informed and facility-informed quick estimate | V0.3b | Proposed; data permissions and validation pending |
+| I-006 | 2026-12-08 | Guided presets, independent selectors, unavailable-method guidance | Clear workflow and mixed input support | V0.3a onward | Proposed |
+| I-007 | 2026-12-08 | Export existing Excel report format with graphs | Preserve legacy reporting workflow | V0.7a | Proposed; fidelity test required |
 
 ### New idea template
 
@@ -421,30 +511,3 @@ Add new ideas at the bottom. Keep them here until evaluated; do not automaticall
 - **Decision / status:** New / Under review / Approved / Deferred / Completed
 - **Acceptance criteria (when approved):**
 
-
-
-A new idea just popped in my mind when I was commuting back to my home after work.
-Thank you very much for your comprehensive guidance and the detail road map. 
-Regarding the next version of preliminary calculation shall we do calculation based on certain function to distribute PV generation and Demand or think about more accurate approach.
-
-What i thought is why not to use the region wise predownloaded NEDO data. For example Kanto, Tohoku, Hokkaido, Kansai, etc. We can download the irrediance data of some where middle are of these region from NEDO, do temperature correction and store CSV file in our program. The user selects the region and provides yearly PV production then we can do more accurate distribution. Next regarding the demand data the user can input the yearly demand. Using few previous projects about 5, we can find a proper relation ship or average data to distribute the demand data. CHP data will be averaged for each time step. Then run simulation. What do you think about this idea? SHall we implement this in v0.3 or in v0.3b. I am ready to do the most preliminary in 0.3a and this proppsal in 0.3b. But i would like to hear what would be the better idea. If you suggest to implement on 0.3a i need to first work on preparing necessary daya. 
-
-Also regarding the long term what i think is we should create the interface that the user selects the type of data they have as follows. 
-
-Type of simulatio: Prelimanary (gaisan calculation), Preliminary Region wise, Detailed with actial pv syst and demand , detailed with NEDO normalized pv daya etc. Please add if i missed any.
-
-PV Data: Yearly Production, 30min normalized production
-Demand Data: Yearly demand, Raw demand data, 30 min demand data
-CHP: yearly production, 30min data, or any other profile with maintainance periods.
-Location: Region, Latitude/Longitude 
-
-Then based on above selection menu we can decide whether to use the preliminary formula , or region wise predownloaded NEDO data or to download the NEDO and necessary data to distribut PV.
-Similarly either average of example projects or actual demand data. The possible combination of PV data, demand and CHP data can be made and we cna decide which combination needs which type of data. ANything we implemented will perform the simulatio, the unimplemented methods will be shown as under development with some guidance on which another available method to use. The user will get guidance notice after each selection on which data to select. The user can input the location and other project details as well which will be displayed in the report. 
-
-Rgarding the interface as you suggested i want to make it such that user feels comfrotable to use. The selection of above menus should be clearly visible and should be performed one after another. 
-
-Regarding the report is it possible to export PDF of what shown in website, and also write data in existing excel report with graph so that if any one needs excel report we can preserve the legacy and provide report in existing excel data. 
-
-All of these might not be implemented soon and some might come at the later stage but i wanted to let you know so that you can prepare future road map accordingly. Please correct if any of my thoughts above are incorrect, insufficient or impossible. I want to prepare a tool with a clear basis of calculation so that the user can user confidiently. 
-
-I would like to seek a comprehensive idea from you before i restart my work tomorrow. I will follow the path shown my you considering these ideas. I plan to prepare some thing elibible to demonstrate on coming Friday. 
