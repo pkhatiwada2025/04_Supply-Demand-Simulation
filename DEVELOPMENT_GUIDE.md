@@ -1850,6 +1850,36 @@ Identify the process before terminating anything.
 
 Do not terminate unknown system or company processes.
 
+#### Automatic Port Selection in START_SIMULATION.bat
+
+Avoid specifying a fixed port in the normal startup
+command unless a specific port is required.
+
+Recommended startup command:
+
+    ".venv\Scripts\python.exe" -m streamlit run app.py --server.address 127.0.0.1
+
+Removing --server.port 8501 allows Streamlit to select
+another available port when the default port is occupied,
+provided no fixed port is configured elsewhere.
+
+If the following error appears:
+
+    Port 8501 is not available
+
+Check whether another Streamlit instance is running.
+
+To inspect the port:
+
+    netstat -ano | findstr :8501
+
+Stop the previous Streamlit instance using Ctrl+C
+in its original terminal.
+
+Closing the browser does not stop the server.
+
+Avoid running multiple instances unnecessarily.
+
 ### 13.6 Local-Only Execution
 
 For explicitly local-only execution:
