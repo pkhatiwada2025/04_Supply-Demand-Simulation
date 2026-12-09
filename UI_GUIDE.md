@@ -1,28 +1,40 @@
-# V0.2 UI guide | 需給シミュレーション
+# UI guide — V0.3a
 
-## Design
-Smart Solar supplied logo in a white header on a dark navy sidebar. Navy #304675, solar red #ED503C, navigation #101E33, background #F1F5FA, white metric cards. Approximate branding based on supplied references. Japanese primary text with English in 【 】. Internal variable names and original interval CSV schema remain unchanged. Streamlit system controls and raw library errors may still appear in English.
+Smart Solar navy (#304675), solar red (#ED503C), navigation navy (#101E33) and light blue-grey background (#F1F5FA). Company logo is the supplied asset; colors are approximate, not a verified brand standard.
 
-## Pages
-- ダッシュボード【Dashboard】: energy indicators, monthly demand supply mix, two selectable-month average clock-slot charts, monthly table.
-- 試算条件【Conditions】: report metadata, effective battery/CHP conditions, saved Excel energy results when imported.
-- 詳細グラフ【Detailed charts】: selectable start day and interval range (10 days default), operational power / stored energy, demand supply mix, SOC percent.
-- 料金・事業収支【Economics】: saved tariff, customer and business reference values only; not live calculations.
-- データ出力【Export】: monthly and original 30-minute CSV.
+## Interface
 
-## Chart mapping to Excel 試算概要
-| Excel chart | V0.2 page | Unit |
+Japanese-first labels; short English terms for navigation titles, principal sections and primary buttons. Japanese-only field labels and chart legends reduce crowding. Four pages:
+
+- 案件・入力条件: optional project information, simulation preset, independent PV/demand/CHP sources, equipment, preview, Run.
+- 試算結果: applied input basis, quick adjustment and Recalculate, five KPI blocks, no-battery comparison and all six graphs.
+- 詳細データ・検証: applied settings, internal validation, monthly and interval tables, saved legacy reference information.
+- レポート出力: result CSV, monthly CSV, normalized-input CSV and basis JSON. PDF/Excel reporting planned.
+
+## Graph definitions
+
+| Order | Graph | Units |
 |---|---|---|
-| 発電・蓄電池・系統連系状況（時刻別平均） | Dashboard | kW; secondary kWh |
-| 需要の供給源構成（時刻別平均） | Dashboard | kW |
-| 需要の供給源構成（月別） | Dashboard | kWh |
-| 発電・蓄電池・系統連系状況（10日間） | Detailed charts | kW; secondary kWh |
-| 需要の供給源構成（10日間） | Detailed charts | kW |
-| SOC（Python追加） | Detailed charts | % |
+| 1 | Average daily generation / battery / grid | kW and stored energy kWh |
+| 2 | Average daily demand supply mix | kW |
+| 3 | Monthly demand supply mix | kWh |
+| 4 | Detailed operation (default 10 days) | kW and stored energy kWh |
+| 5 | Detailed demand supply mix | kW |
+| 6 | SOC profile | % |
 
-Supply stack = PV direct + CHP direct + discharge + grid import = demand. Export is not a demand source; generation and demand lines are not part of the stack. Power = 2 × 30-minute energy; storage stays kWh. Average profile includes zero generation during downtime. Month filters apply to the average charts only; monthly totals and indicators cover the entire input period. Nonannual input is not extrapolated.
+Average graphs share start/end month. Detailed graphs share date and duration. 30-minute interval energy converts to average power by multiplying by 2; stored energy is not multiplied. Supply mix stack contains PV direct + CHP direct + battery discharge + grid import only. Other generation/export series are lines, not parts of the demand stack. SOC is end-of-interval, limits shown as dotted lines. Monthly totals do not add demand and supply together.
 
-Self-consumption equivalent (non-grid demand supply) = demand − import; includes discharge from initial storage. It is not a certified renewable share. PV/CHP direct supply excludes any battery discharge origin attribution. No source-tracing changes made. Saved finance values never update with new conditions.
+Demand red, PV yellow, CHP teal, import light blue, export grey, charge green, discharge navy, SOC purple. Keep consistent across graphs. Plotly provides hover/zoom and graph image export. Browser visual checks remain necessary.
 
-## Maintenance
-`labels.py` — display names and choices. `ui.py` — CSS, logo and charts. `reporting.py` — aggregation and read-only cached report data. `app.py` — controls and page assembly. `engine.py`, `legacy.py` — existing logic, unchanged. `.streamlit/config.toml` — theme and auto rerun. `test_reporting.py` — presentation tests. See `V0.2_UPDATE_GUIDE.md` for Git workflow and testing.
+## Modules
+
+- `app.py`: page workflow, widget state, preview, user controls, result snapshots.
+- `input_methods.py`: method registry and presets, release availability and guidance.
+- `profiles.py`: profile generation, common input schema, templates, validation.
+- `simulation.py`: orchestrates profiles, battery conditions, engine, result snapshot and checks; no Streamlit dependency.
+- `engine.py`, `legacy.py`: unchanged original calculation and Excel reader.
+- `reporting.py`, `labels.py`: retained V0.2 aggregation, saved reference extraction, labels.
+- `ui.py`: theme and charts; update appearance independently from dispatch.
+- `test_engine.py`, `test_reporting.py`, `test_v03a.py`: regression and feature checks.
+
+For V0.3b add new validated adapters and their data library to the registry. The common 30-minute engine interface and results page remain the same. Do not mark a method available until its implementation and data are verified. See master roadmap for deferred work.

@@ -1,193 +1,427 @@
-"""V0.2 interface. The V0.1 engine and legacy profile reader are unchanged."""
-import math
+"""SMART SOLAR V0.3a — guided input, explicit runs, snapshot-based results."""
+from copy import deepcopy
+import json
+import hashlib
+from zipfile import BadZipFile
 import pandas as pd
 import streamlit as st
-from engine import Battery, simulate, check_timestamps, flat_chp
-from legacy import read_legacy_result
-from labels import L, MODES, ALLOC, CHP
-from reporting import report_frame, monthly_report, average_profile, power_frame, legacy_reference, ENERGY
-from ui import brand, operation_chart, supply_chart, soc_chart
-from zipfile import BadZipFile
+import plotly.graph_objects as go
 from openpyxl.utils.exceptions import InvalidFileException
+from engine import Battery
+from input_methods import PRESETS, REGISTRY, missing_methods
+from profiles import template_csv
+from simulation import DEFAULTS, VERSION, prepare, compute, make_battery, signature, metadata
+from reporting import average_profile, power_frame, ENERGY
+from labels import L, ALLOC, CHP
+from ui import brand, operation_chart, supply_chart, soc_chart, finish, COLORS
 
-st.set_page_config(page_title='需給シミュレーション | SMART SOLAR',layout='wide',initial_sidebar_state='expanded')
+st.set_page_config(page_title='需給シミュレーション | SMART SOLAR', layout='wide', initial_sidebar_state='expanded')
 brand(st)
-st.title('需給シミュレーション【Supply–Demand Simulation】')
-st.caption('SMART SOLAR / EPC · 開発版 V0.2【Development version】 · PV・CHP・蓄電池【Battery】')
-st.info('需給計算の開発版です。料金計算は未実装、計算精度は検証中です。【Energy prototype; tariff calculations not implemented; engineering validation pending.】')
-with st.sidebar:
-    st.header('表示切替【Navigation】')
-    page=st.radio('表示ページ【Page】',['ダッシュボード【Dashboard】','試算条件【Conditions】','詳細グラフ【Detailed charts】','料金・事業収支【Economics】','データ出力【Export】'],label_visibility='collapsed')
-    st.divider()
-    st.header('蓄電池条件【Battery settings】')
-    cap=st.number_input('SOC基準容量【SOC basis capacity】 (kWh)',0.0,value=120.0)
-    pcs=st.number_input('PCS定格出力【PCS rated power】 (kW)',0.0,value=60.0)
-    low=st.number_input('SOC下限値【Minimum SOC】 (%)',0.0,100.0,30.0)/100
-    high=st.number_input('SOC上限値【Maximum SOC】 (%)',0.0,100.0,100.0)/100
-    start=st.number_input('初期SOC【Initial SOC】 (%)',0.0,100.0,50.0)/100
-    ec=st.number_input('充電効率【Charge efficiency】 (%)',0.01,100.0,95.0)/100
-    ed=st.number_input('放電効率【Discharge efficiency】 (%)',0.01,100.0,95.0)/100
-    alloc=st.selectbox('PV・CHP直接供給配分【Direct allocation】',list(ALLOC),format_func=ALLOC.get)
-    st.caption('容量はSOCの基準値です。予備容量を二重に控除しないでください。【Capacity is the SOC reference; do not deduct reserve twice.】')
-    st.caption('社内開発版【Internal development version】')
+ss=st.session_state
+if 'draft' not in ss:
+    ss.draft=deepcopy(DEFAULTS)
+    ss.uploads={}
+    ss.result=None
+    ss.preview=None
+    ss.error=None
+s=ss.draft
+PAGES={'input':'01  案件・入力条件','results':'02  試算結果','data':'03  詳細データ・検証','export':'04  レポート出力'}
+if 'go_to' in ss:
+    ss.nav=ss.pop('go_to')
 
-# Inputs stay mounted on every page; navigating never resets input widgets.
-with st.expander('入力データ・CHP条件【Input data / CHP settings】',expanded=True):
-    mode=st.radio('入力方式【Input mode】',list(MODES),format_func=MODES.get,horizontal=True)
-    try:
-        selected_battery=Battery(cap,pcs,low,high,start,ec,ed)
-        reference=None
-        if mode=='demo':
-            idx=pd.date_range('2026-01-01',periods=17520,freq='30min'); h=idx.hour+idx.minute/60
-            df=pd.DataFrame({'timestamp':idx,'demand_kwh':[20+10*(8<=x<18) for x in h],'pv_kwh':[35*max(0,math.sin(math.pi*(x-6)/12)) for x in h]})
-            st.caption('サンプルデータです。実案件ではありません。【Synthetic example only; not a customer case.】')
-        elif mode=='legacy':
-            f=st.file_uploader('保存済みExcel結果【Saved Excel result】 (.xlsx)',type=['xlsx'],key='legacy_file')
-            if f is None:st.stop()
-            # Read the upload directly; no shared application cache.
-            f.seek(0); records,legacy_battery=read_legacy_result(f);df=pd.DataFrame(records)
-            reference=legacy_reference(f)
-            st.warning('既存Excelの1〜12月の行順を比較用2018年暦に対応させます。実際の観測日・料金日付ではありません。【Legacy Jan–Dec order mapped to canonical 2018; not observation dates or tariff dates.】')
-            if st.checkbox('Excel保存時の蓄電池条件を使用【Use saved battery conditions】',value=True):selected_battery=legacy_battery
-            if reference['allocation']:
-                st.caption(f'Excel保存時の配分方式【Saved allocation】: {reference["allocation"]}。左側の設定が今回の計算に適用されます。【Sidebar selection applies to the current run.】')
-                saved_map={'比例按分':'proportional','PV優先':'pv_first','CHP優先':'chp_first'}
-                saved_alloc=saved_map.get(str(reference['allocation']).strip())
-                if saved_alloc and st.checkbox('Excel保存時の配分方式を使用【Use saved allocation】',value=False):alloc=saved_alloc
-        else:
-            st.caption('必須列【Required columns】: timestamp, demand_kwh, pv_kwh。任意列【Optional】: chp_kwh。日本時間・30分開始時刻、30分電力量(kWh)。【JST interval start; kWh per 30 min.】')
-            f=st.file_uploader('標準形式データ【Normalized input】',type=['csv','xlsx'],key='normalized_file')
-            if f is None:st.stop()
-            df=pd.read_csv(f) if f.name.lower().endswith('.csv') else pd.read_excel(f,engine='openpyxl')
-        df['timestamp']=check_timestamps(df.timestamp)
-        if len(df) not in (17520,17568):st.warning('年間以外のデータです。結果は入力期間のみです。【Nonannual profile; results cover supplied period only.】')
-        chp_mode=st.selectbox('CHP運転モード【CHP mode】',list(CHP),format_func=CHP.get)
-        chp=df.get('chp_kwh',pd.Series(0.0,index=df.index))
-        if chp_mode=='none':chp=[0]*len(df)
-        if chp_mode=='flat':
-            if len(df) not in (17520,17568):raise ValueError('年間平均には1年分のデータが必要です。【Annual average requires full-year interval count.】')
-            ca,cb=st.columns(2)
-            rated=ca.number_input('CHP定格出力【Rated CHP power】 (kW)',0.0,value=40.0)
-            hours=cb.number_input('年間相当運転時間【Annual equivalent hours】 (h)',0.0,value=7200.0)
-            chp=flat_chp(rated,hours,len(df))
-            st.warning('一定出力の近似です。実運転・保守停止スケジュールではありません。【Flat output, not actual operating or maintenance schedule.】')
-        out=pd.DataFrame(simulate(df.demand_kwh,df.pv_kwh,chp,selected_battery,alloc));out.insert(0,'timestamp',df.timestamp)
-    except (ValueError,KeyError,TypeError,AttributeError,OSError,BadZipFile,InvalidFileException,AssertionError) as exc:
-        st.error(f'入力・計算エラー【Input / calculation error】: {exc}');st.stop()
 
-# Keep optional report metadata widgets mounted across navigation.
-manual_info=[]
-if not reference:
-    with st.expander('案件情報（任意）【Optional project information】',expanded=False):
-        fields=[('試算テンプレート【Template】','template'),('試算備考【Simulation note】','notes'),('施設名【Facility】','facility'),('エリア【Area】','area'),('電圧区分【Voltage class】','voltage'),('備考【Remarks】','remarks'),('需要データ名【Demand source】','ds'),('発電データ名【Generation source】','gs'),('需要データ対象期間【Source period】','source_period'),('JEPXデータ【JEPX data】','jepx'),('燃調費データ【Fuel adjustment data】','fuel'),('PV容量（参考・kW）【PV capacity, reference】','pv_ref')]
-        cols=st.columns(2)
-        for i,(label,key) in enumerate(fields):
-            v=cols[i%2].text_input(label,key='meta_'+key)
-            manual_info.append((label,v or '未設定【Not set】'))
+def goto(page):
+    ss.go_to=page
+    st.rerun()
 
-x=report_frame(out);monthly=monthly_report(x)
-st.caption(f'計算対象期間【Simulation period】: {out.timestamp.min():%Y-%m-%d %H:%M} ～ {out.timestamp.max():%Y-%m-%d %H:%M}（最終コマ開始【Last interval start】） | {len(out):,} コマ【Intervals】')
-st.caption('条件変更時に自動再計算します。【Recalculates automatically when settings change.】')
-b=selected_battery
-st.caption(f'今回の適用条件【Effective conditions】: {b.capacity:g} kWh / {b.pcs:g} kW | SOC {b.minimum:.0%}–{b.maximum:.0%}（初期【Initial】{b.initial:.0%}） | 充電／放電効率【Efficiencies】{b.eta_charge:.1%} / {b.eta_discharge:.1%} | {ALLOC[alloc]}')
 
-def chart(fig):st.plotly_chart(fig,use_container_width=True,theme=None,config={'displaylogo':False,'scrollZoom':False})
-def table_rows(rows):st.dataframe(pd.DataFrame(rows,columns=['項目【Item】','値【Value】']),hide_index=True,use_container_width=True)
-def ratio(a,b):return f'{100*a/b:,.1f}%' if b else '—'
-def metric_rows(items):
-    for j in range(0,len(items),4):
-        group=items[j:j+4]
-        for col,(label,value) in zip(st.columns(4),group):col.metric(label,value)
-def monthly_plot():
-    st.subheader('需要の供給源構成（月別）【Monthly demand supply mix】')
-    chart(supply_chart(monthly,monthly.index.strftime('%Y-%m').tolist(),monthly=True))
-    st.caption('積上げはPV直接供給・CHP直接供給・放電・買電のみ。売電と発電量は別の線で表示。【Only demand-serving sources are stacked; export and generation are separate lines.】')
-def time_profile():
-    st.subheader('時刻別・対象期間平均【Average daily profile】')
-    months=sorted(x.timestamp.dt.month.unique().tolist())
-    c1,c2=st.columns(2)
-    if st.session_state.get('month_start',months[0]) not in months:st.session_state.pop('month_start',None)
-    lo_m=c1.selectbox('開始月【Start month】',months,index=0,key='month_start')
-    ends=[m for m in months if m>=lo_m]
-    if st.session_state.get('month_end',ends[-1]) not in ends:st.session_state.pop('month_end',None)
-    hi_m=c2.selectbox('終了月【End month】',ends,index=len(ends)-1,key='month_end')
-    sub=x[x.timestamp.dt.month.between(lo_m,hi_m)]
-    avg=average_profile(sub)
-    c1,c2=st.columns(2)
-    with c1:
-        st.markdown('**発電・蓄電池・系統連系状況【Generation, battery & grid】**')
-        chart(operation_chart(avg,avg.index.tolist()))
-    with c2:
-        st.markdown('**需要の供給源構成【Demand supply mix】**')
-        chart(supply_chart(avg,avg.index.tolist()))
-    st.caption('指定月（複数年の場合は同じ月を全年度から抽出）の各30分時刻の平均。CHP停止も含みます。【Mean at each half-hour clock slot across selected months, including CHP downtime.】')
-def detail():
-    st.subheader('詳細需給グラフ【Detailed energy profiles】')
-    d1,d2=st.columns(2)
-    first,last=out.timestamp.min().date(),out.timestamp.max().date()
-    if not first<=st.session_state.get('detail_day',first)<=last:st.session_state.pop('detail_day',None)
-    day=d1.date_input('対象日（1日目）【Start date】',first,min_value=first,max_value=last,key='detail_day')
-    n=d2.selectbox('表示日数【Display days】',[1,3,7,10,14,30],index=3,key='detail_n')
-    p=power_frame(x[(x.timestamp>=pd.Timestamp(day))&(x.timestamp<pd.Timestamp(day)+pd.Timedelta(days=n))])
-    st.caption(f'表示コマ数【Displayed intervals】: {len(p):,} / {48*n:,}（データ終了時は短縮【Truncated at data end】）')
-    st.markdown('**発電・蓄電池・系統連系状況【Generation, battery & grid】**');chart(operation_chart(p,p.timestamp,kind='date'))
-    st.markdown('**需要の供給源構成【Demand supply mix】**');chart(supply_chart(p,p.timestamp,kind='date'))
-    st.markdown('**蓄電池SOC【Battery state of charge】**');chart(soc_chart(p))
+def upload():
+    return ss.uploads.get(s['preset']) if s['preset'] in ('combined','legacy') else None
 
-def conditions():
-    st.header('試算情報・概要【Simulation information】')
-    if reference:table_rows(reference['info'])
+
+def sig():
+    return signature(s,upload())
+
+
+def change_field(name,key):
+    s[name]=ss[key]
+    if name=='preset':
+        s.update(PRESETS[s[name]][1])
+
+
+def field(name, label, typ='number_input', prefix='input', host=st, **kwargs):
+    """Persist values independently of page-specific widget lifetime."""
+    key=f'w_{prefix}_{name}'
+    ss[key]=s[name]
+    return getattr(host,typ)(label,key=key,on_change=change_field,args=(name,key),**kwargs)
+
+
+def method_choice(name, group, label, choices, default_map, prefix='input'):
+    """Switch available-data category without duplicating the method registry."""
+    key=f'w_{prefix}_{name}_{group}'
+    current=next((g for g,ids in choices.items() if s[name] in ids),next(iter(choices)))
+    ss[key]=current
+    def changed():
+        s[name]=default_map[ss[key]]
+    return st.selectbox(label,list(choices),key=key,on_change=changed)
+
+
+def fmt_method(name,k):
+    m=REGISTRY[name][k]
+    return m.label if m.available else m.label+f'（開発予定 V{m.release}）'
+
+
+def annual_field(k,label,prefix='input',host=st):
+    return field('annual_'+k,label,prefix=prefix,host=host,min_value=0.,step=1000.,format='%.1f')
+
+
+def table(rows, labels=('項目','内容')):
+    st.dataframe(pd.DataFrame(rows,columns=list(labels)),hide_index=True,use_container_width=True)
+
+
+def template(kind, caption='入力形式サンプル（CSV）'):
+    st.download_button(caption,template_csv(kind),file_name=f'{kind}_template.csv',mime='text/csv',key='tpl_'+kind)
+    st.caption('1日分の記入例。年間試算には全期間のデータを準備してください。開始時刻（JST）、各コマの電力量 kWh。')
+
+
+def method_status(k):
+    m=REGISTRY[k][s[k]]
+    if m.available:
+        if m.guidance:st.caption(m.guidance)
     else:
-        st.caption('任意の案件情報（今回のセッション内）【Optional project information for this session】')
-        table_rows(manual_info)
-    st.subheader('今回の需給条件【Effective simulation conditions】')
-    b=selected_battery
-    table_rows([('SOC基準容量【SOC basis capacity】',f'{b.capacity:g} kWh'),('PCS定格出力【PCS rated power】',f'{b.pcs:g} kW'),('SOC下限値【Minimum SOC】',f'{b.minimum:.1%}'),('SOC上限値【Maximum SOC】',f'{b.maximum:.1%}'),('初期SOC【Initial SOC】',f'{b.initial:.1%}'),('充電効率【Charge efficiency】',f'{b.eta_charge:.1%}'),('放電効率【Discharge efficiency】',f'{b.eta_discharge:.1%}'),('直接供給配分【Direct allocation】',ALLOC[alloc]),('CHP運転モード【CHP mode】',CHP[chp_mode])])
-    if reference:
-        with st.expander('Excel保存時の需給指標（比較用）【Saved Excel energy results — reference】'):
-            table_rows(reference['energy'])
+        st.warning(f'開発予定 V{m.release}：{m.guidance or m.label}。現在は年間入力（簡易分布）を選択してください。')
+        if m.template:template(m.template,'標準形式の記入例をダウンロード')
 
-def dashboard():
-    st.header('需給ダッシュボード【Energy dashboard】')
-    sums=x[ENERGY].sum()
-    metric_rows([(L[k],f'{sums[k]:,.1f} kWh') for k in ['demand_kwh','generation_kwh','buy_kwh','sell_kwh']])
-    metric_rows([(L[k],f'{sums[k]:,.1f} kWh') for k in ['pv_kwh','chp_kwh','pv_direct_kwh','chp_direct_kwh']])
-    metric_rows([(L['self_kwh'],f'{sums.self_kwh:,.1f} kWh'),('需要の非系統供給率【Non-grid supply share】',ratio(sums.self_kwh,sums.demand_kwh)),('最大買電電力【Peak grid import】',f'{2*x.buy_kwh.max():,.2f} kW'),('最大需要電力【Peak demand】',f'{2*x.demand_kwh.max():,.2f} kW')])
-    metric_rows([(L['charge_kwh'],f'{sums.charge_kwh:,.1f} kWh'),(L['discharge_kwh'],f'{sums.discharge_kwh:,.1f} kWh'),(L['loss_kwh'],f'{sums.loss_kwh:,.2f} kWh'),('終了時蓄電量【Final stored energy】',f'{x.soc_kwh.iloc[-1]:,.2f} kWh')])
-    st.caption('自家消費相当量＝需要－買電（初期蓄電量からの放電も含む）。PV・CHP直接供給は蓄電池放電の由来を配分しません。CHPを含むため再エネ率とは区別します。【Non-grid demand supply = demand minus grid import, including initial stored energy. Battery origin is not attributed to PV/CHP; this is not a renewable energy share.】')
-    a,b,c=st.columns(3);a.metric('終了時SOC【Final SOC】',f'{x.soc_pct.iloc[-1]:.2f}%');b.metric('最大AC収支誤差【Max AC residual】',f'{x.balance_error_kwh.abs().max():.2e} kWh');c.metric('自家消費相当量／発電量【Non-grid supply / generation】',ratio(sums.self_kwh,sums.generation_kwh))
-    st.caption('発電量比は初期蓄電量・損失の影響を含み、厳密な発電由来自家消費率ではありません。【Generation ratio includes initial storage effects; not a source-traced self-consumption rate.】')
-    with st.expander('供給構成・発電比率【Supply and generation ratios】'):
-        table_rows([('PV直接供給／需要【PV direct supply / demand】',ratio(sums.pv_direct_kwh,sums.demand_kwh)),('CHP直接供給／需要【CHP direct supply / demand】',ratio(sums.chp_direct_kwh,sums.demand_kwh)),('放電／需要【Battery discharge / demand】',ratio(sums.discharge_kwh,sums.demand_kwh)),('買電／需要【Grid import / demand】',ratio(sums.buy_kwh,sums.demand_kwh)),('売電／発電【Export / generation】',ratio(sums.sell_kwh,sums.generation_kwh))])
-    monthly_plot();time_profile()
-    with st.expander('月別データ【Monthly data】'):
-        show_monthly()
 
-def show_monthly():
-    m=monthly.copy();m.index=m.index.strftime('%Y-%m');m.index.name='年月【Month】'
-    st.dataframe(m.rename(columns={**{k:L[k]+' (kWh)' for k in ENERGY},'soc_kwh':'月末蓄電量【Month-end stored energy】 (kWh)','peak_demand_kw':'最大需要電力【Peak demand】 (kW)','peak_buy_kw':'最大買電電力【Peak import】 (kW)'}).round(3),use_container_width=True)
+def source_cards():
+    with st.container(border=True):
+        st.markdown('#### 太陽光発電【PV】')
+        groups={'年間発電量':['math','regional','site'],'1時間発電データ':['hourly'],'30分発電データ':['normalized'],'設備容量から推定':['capacity'],'PVなし':['none']}
+        g=method_choice('pv','source','保有データ',groups,{k:v[0] for k,v in groups.items()})
+        if g=='年間発電量':
+            annual_field('pv','年間PV発電量 (kWh/年)')
+            field('pv','発電分布方法','selectbox',prefix='pv_dist',options=groups[g],format_func=lambda v:fmt_method('pv',v))
+        method_status('pv')
+    with st.container(border=True):
+        st.markdown('#### 需要電力量【Demand】')
+        groups={'年間需要量':['daytime','constant','reference'],'月別需要量':['monthly'],'需要生データ':['raw'],'30分正規化済データ':['normalized'],'1時間需要データ':['hourly']}
+        g=method_choice('demand','source','保有データ',groups,{k:v[0] for k,v in groups.items()})
+        if g=='年間需要量':
+            annual_field('demand','年間需要電力量 (kWh/年)')
+            field('demand','需要パターン','selectbox',prefix='demand_dist',options=groups[g],format_func=lambda v:fmt_method('demand',v))
+        method_status('demand')
+    with st.container(border=True):
+        st.markdown('#### CHP発電【CHP】')
+        field('chp','保有データ','selectbox',options=list(REGISTRY['chp']),format_func=lambda v:fmt_method('chp',v))
+        if s['chp']=='annual':
+            annual_field('chp','年間CHP発電量 (kWh/年)')
+            hours=(pd.Timestamp(year=s['year']+1,month=1,day=1)-pd.Timestamp(year=s['year'],month=1,day=1)).days*24
+            st.caption(f'年間平均出力：{s["annual_chp"]/hours:,.2f} kW')
+        method_status('chp')
 
-def economics():
-    st.header('料金・事業収支【Economics】')
-    st.warning('料金計算は未実装です。以下はExcel保存時の値で、今回の需給計算結果に連動しません。未設定・Excelエラーを0に置換しません。【No tariff engine. Values below are saved Excel references, not recalculated for current conditions. Missing values and Excel errors are not replaced with zero.】')
-    from reporting import TARIFF,CUSTOMER,BUSINESS
-    for title,group,mapping in [('試算条件（料金比較）【Tariff conditions】','tariff',TARIFF),('試算結果（顧客目線）【Customer economics】','customer',CUSTOMER),('試算結果（事業収支）【Business profitability】','business',BUSINESS)]:
-        st.subheader(title)
-        rows=reference[group] if reference else [(label,'未実装【Not implemented】') for label,_ in mapping]
-        if not reference and group=='business':rows += [(label,'未実装【Not implemented】') for label in ['託送損失率【Wheeling loss rate】','託送基本単価【Wheeling base rate】','託送電力量単価【Wheeling energy rate】']]
-        table_rows(rows)
 
-def export():
-    st.header('データ出力【Export】')
-    st.caption('CSV列名は既存V0.1との互換性のため英語の内部キーを維持します。【CSV retains V0.1 English calculation keys for compatibility.】')
-    st.download_button('30分計算結果CSV【30-minute results CSV】',out.to_csv(index=False).encode('utf-8-sig'),'simulation.csv','text/csv')
-    st.download_button('月別集計CSV【Monthly summary CSV】',monthly.to_csv().encode('utf-8-sig'),'monthly_summary.csv','text/csv')
-    show_monthly()
-    with st.expander('30分データ（先頭100行）【First 100 intervals】'):
-        st.dataframe(out.head(100).rename(columns=L),hide_index=True,use_container_width=True)
+def import_controls():
+    mode=s['preset']
+    if mode=='demo':
+        st.info('V0.2のサンプルデータ（2026年）を再現します。実案件ではありません。')
+        if st.button('V0.2の蓄電池条件を設定',key='demo_defaults'):
+            s.update(battery_enabled=True,capacity=120.,factor=100.,pcs=60.,minimum=30.,maximum=100.,eta_c=95.,eta_d=95.,allocation='proportional',import_chp='input')
+            st.rerun()
+    else:
+        f=st.file_uploader('保存済みExcel結果 (.xlsx)' if mode=='legacy' else '標準形式データ (CSV / XLSX)',type=['xlsx'] if mode=='legacy' else ['csv','xlsx'],key=f'upload_{mode}_{ss.get("upload_epoch_"+mode,0)}')
+        if f is not None:
+            ss.uploads[mode]=(f.name,f.getvalue())
+        if upload():
+            st.caption('選択中：'+upload()[0])
+            if st.button('ファイル選択を解除',key='clear_'+mode):
+                ss.uploads.pop(mode,None)
+                # Use a generation-specific uploader key on next render to discard its value.
+                ss['upload_epoch_'+mode]=ss.get('upload_epoch_'+mode,0)+1
+                st.rerun()
+        if mode=='combined':
+            st.caption('timestamp, demand_kwh, pv_kwh（必須）、chp_kwh（任意）。30分開始時刻、kWh/コマ。')
+            template('combined')
+        else:
+            st.warning('比較用2018年暦へ行順を対応。元の観測日時・料金日付ではありません。')
+            field('saved_battery','Excel保存時の蓄電池条件を使用','checkbox')
+            field('saved_allocation','Excel保存時の配分方式を使用（保存値がある場合）','checkbox')
+    field('import_chp','CHP運転モード','selectbox',options=list(CHP),format_func=CHP.get)
+    if s['import_chp']=='flat':
+        a,b=st.columns(2)
+        field('chp_rated','CHP定格出力 (kW)',host=a,min_value=0.,step=1.)
+        field('chp_hours','年間相当運転時間 (h)',host=b,min_value=0.,step=100.)
+        st.caption('一定出力の近似。暦年全体のデータが必要です。')
 
-if page.startswith('ダッシュボード'):dashboard()
-elif page.startswith('試算条件'):conditions()
-elif page.startswith('詳細'):detail()
-elif page.startswith('料金'):economics()
-else:export()
+
+def battery_fields(prefix='input',legacy_battery=None):
+    if s['preset']=='legacy' and s['saved_battery']:
+        st.info('Excel保存時の蓄電池条件を使用します。')
+        if legacy_battery:
+            st.caption(f'SOC基準容量 {legacy_battery.capacity:g} kWh / PCS {legacy_battery.pcs:g} kW / SOC {legacy_battery.minimum:.0%}–{legacy_battery.maximum:.0%}')
+            if st.button('保存条件を編集値にコピー',key='copy_saved_'+prefix):
+                b=legacy_battery
+                s.update(saved_battery=False,battery_enabled=b.capacity>0,capacity=b.capacity,factor=100.,pcs=b.pcs,minimum=100*b.minimum,maximum=100*b.maximum,eta_c=100*b.eta_charge,eta_d=100*b.eta_discharge)
+                st.rerun()
+        if prefix!='input':field('saved_battery','Excel保存条件を使用','checkbox',prefix=prefix)
+    else:
+        if s['preset']=='legacy' and prefix!='input':field('saved_battery','Excel保存条件を使用','checkbox',prefix=prefix)
+        field('battery_enabled','蓄電池を使用する','checkbox',prefix=prefix)
+        if s['battery_enabled']:
+            a,b,c=st.columns(3)
+            field('capacity','システム容量 (kWh)',prefix=prefix,host=a,min_value=0.,step=10.,help='SOC補正前の容量。既に補正済みの基準容量なら係数100%を設定。')
+            field('factor','容量補正係数 (%)',prefix=prefix,host=b,min_value=.01,max_value=100.,step=1.,help='充放電効率とは別の容量補正。SOC予備容量を二重控除しないこと。')
+            field('pcs','蓄電池PCS定格 (kW)',prefix=prefix,host=c,min_value=0.,step=10.)
+            a,b,c,d=st.columns(4)
+            field('minimum','SOC下限 (%)',prefix=prefix,host=a,min_value=0.,max_value=100.,step=1.)
+            field('maximum','SOC上限 (%)',prefix=prefix,host=b,min_value=0.,max_value=100.,step=1.)
+            field('eta_c','充電効率 (%)',prefix=prefix,host=c,min_value=.01,max_value=100.,step=1.)
+            field('eta_d','放電効率 (%)',prefix=prefix,host=d,min_value=.01,max_value=100.,step=1.)
+            try:
+                b,policy=make_battery(s)
+                a,c,d=st.columns(3)
+                a.metric('実効容量',f'{b.capacity:,.2f} kWh');c.metric('使用DOD',f'{100*(b.maximum-b.minimum):g}%');d.metric('使用可能容量',f'{b.capacity*(b.maximum-b.minimum):,.2f} kWh')
+                st.caption(f'{policy} ｜ 往復効率 {100*b.eta_charge*b.eta_discharge:.2f}% ｜ SOC定義は暫定仕様')
+                if b.initial!=.5:st.warning('50%がSOC範囲外のため、近い境界値を初期SOCとします。')
+            except ValueError as exc:st.error(str(exc))
+        else:st.caption('蓄電池なしで試算します。')
+    if s['preset']=='legacy' and prefix!='input':field('saved_allocation','Excel保存時の配分方式を使用','checkbox',prefix=prefix)
+    if not (s['preset']=='legacy' and s['saved_allocation']):
+        field('allocation','PV・CHP直接供給配分','selectbox',prefix=prefix,options=list(ALLOC),format_func=ALLOC.get,help='直接供給量の帰属を変更します。発電運転制御ではありません。')
+
+
+def safe_error(exc):
+    return f'入力・計算エラー：{exc}' if str(exc) else '入力・計算エラー：データ・蓄電池条件を確認してください。'
+
+ERRORS=(ValueError,KeyError,TypeError,AttributeError,OSError,BadZipFile,InvalidFileException,AssertionError,OverflowError)
+
+
+def do_run():
+    try:
+        with st.spinner('30分データを生成・検証し、需給計算を実行中…'):
+            p=ss.preview[1] if ss.preview and ss.preview[0]==sig() else None
+            r=compute(s,upload(),p)
+            ss.result=r
+            ss.error=None
+        goto('results')
+    except ERRORS as exc:
+        ss.error=safe_error(exc)
+        st.error(ss.error)
+
+
+def chart(fig,key):
+    st.plotly_chart(fig,use_container_width=True,theme=None,key=key,config={'displaylogo':False,'scrollZoom':False})
+
+
+def preview_block(p):
+    x=p.frame
+    st.success(f'入力確認完了：{len(x):,} コマ ｜ {p.basis["period"]}')
+    cols=st.columns(3)
+    for col,k,label in zip(cols,['demand_kwh','pv_kwh','chp_kwh'],['需要','PV発電','CHP発電']):col.metric(label,f'{x[k].sum():,.1f} kWh')
+    st.caption(f'{x.timestamp.iloc[0]:%Y/%m/%d %H:%M} ～ {x.timestamp.iloc[-1]:%Y/%m/%d %H:%M}（最終コマ開始）')
+    y=x.iloc[:min(48,len(x))]
+    fig=go.Figure()
+    for k,label in [('demand_kwh','需要'),('pv_kwh','PV'),('chp_kwh','CHP')]:fig.add_scatter(x=y.timestamp,y=y[k]*2,name=label,line=dict(color=COLORS[k]))
+    chart(finish(fig,'kW','date',250),'preview_plot')
+    st.caption('入力プロファイル初日（30分平均電力）。蓄電池運転前。')
+    with st.expander('標準化データ（先頭48コマ）'):
+        st.dataframe(x.head(48),hide_index=True,use_container_width=True)
+
+
+def input_page():
+    st.title('案件・入力条件')
+    st.caption('Project & inputs ｜ 入力 → 確認 → 計算実行')
+    st.info('社内レビュー版 V0.3a：概算試算は推定プロファイルを使用します。設計確定・料金計算用ではありません。')
+    st.subheader('01　案件情報')
+    with st.container(border=True):
+        a,b=st.columns(2)
+        field('project','案件名','text_input',host=a,placeholder='例：〇〇工場 蓄電池導入検討')
+        field('scenario','試算ケース名','text_input',host=b,placeholder='例：Case A')
+        field('location','所在地','text_input',host=a,placeholder='都道府県・市町村')
+        field('facility','施設種別','selectbox',host=b,options=['未指定','工場','事務所','商業施設','病院・介護施設','その他'])
+        with st.expander('詳細情報（任意）'):
+            a,b=st.columns(2)
+            field('project_id','案件番号','text_input',host=a)
+            field('engineer','試算担当者','text_input',host=b)
+            field('region','地域','selectbox',options=['未指定','北海道','東北','関東','中部','北陸','関西','中国','四国','九州','沖縄'])
+            field('remarks','備考・試算目的','text_area')
+        st.caption('案件情報は任意。結果・出力に反映されます。')
+    st.subheader('02　試算方式')
+    field('preset','試算方式【Simulation method】','selectbox',options=list(PRESETS),format_func=lambda k:PRESETS[k][0])
+    if s['preset'] not in ('combined','legacy','demo'):
+        field('year','対象年','selectbox',options=list(range(2018,2036)),help='暦年・JST。うるう年は17,568コマ。')
+        st.caption('試算方式は初期値です。各データを個別に変更できます。')
+    st.subheader('03　入力データ')
+    if s['preset'] in ('combined','legacy','demo'):import_controls()
+    else:source_cards()
+    st.subheader('04　設備・運転条件')
+    with st.container(border=True):battery_fields()
+    st.subheader('05　入力確認・計算実行')
+    blocked=missing_methods(s) if s['preset'] not in ('combined','legacy','demo') else []
+    if s['preset'] in ('combined','legacy') and not upload():blocked.append('入力ファイル未選択')
+    if blocked:st.warning('未対応・不足の入力：'+' / '.join(blocked))
+    a,b=st.columns(2)
+    if a.button('入力確認【Preview】',disabled=bool(blocked),use_container_width=True):
+        try:
+            if not (s['preset']=='legacy' and s['saved_battery']):make_battery(s)
+            with st.spinner('入力データを確認中…'):ss.preview=(sig(),prepare(s,upload()))
+        except ERRORS as exc:st.error(safe_error(exc))
+    if ss.preview and ss.preview[0]==sig():preview_block(ss.preview[1])
+    if b.button('計算実行【Run】',type='primary',disabled=bool(blocked),use_container_width=True):do_run()
+    if ss.result and st.button('前回の試算結果を表示'):goto('results')
+
+
+def period_label(r):return '年間' if r.prepared.basis['period']=='暦年全体' else '期間'
+
+
+def stale(r):return r.signature!=sig()
+
+
+def context(r):
+    st.caption(f'V{VERSION} ｜ {r.settings["project"] or "案件名未設定"} / {r.settings["scenario"] or "ケース名未設定"} ｜ {PRESETS[r.settings["preset"]][0]}')
+    st.caption(f'{r.output.timestamp.iloc[0]:%Y/%m/%d %H:%M} ～ {r.output.timestamp.iloc[-1]:%Y/%m/%d %H:%M}（最終コマ開始）｜ {len(r.output):,} コマ ｜ 計算日時 {r.created}')
+    st.caption('入力根拠：需要 '+r.prepared.basis['demand']+' ｜ PV '+r.prepared.basis['pv']+' ｜ CHP '+r.prepared.basis['chp'])
+    if stale(r):st.warning('条件が変更されています。表示・出力は前回計算時の条件です。再計算してください。')
+    if r.settings['preset']=='legacy':st.info('既存Excel比較用2018年暦。元の観測日・料金日付ではありません。')
+    elif r.settings['preset']!='combined':st.info('概算試算：推定プロファイルを使用しています。設計確定用ではありません。')
+    else:st.caption('入力ファイルのデータ品質に依存します。設計利用前に確認してください。')
+
+
+def quick(r):
+    with st.expander('条件調整・再計算【Quick adjustment】',expanded=False):
+        file_changed = s['preset'] in ('combined','legacy') and (not upload() or hashlib.sha256(upload()[1]).hexdigest()!=r.prepared.basis.get('upload_sha256') or upload()[0]!=r.prepared.basis.get('file'))
+        if file_changed or s['preset']!=r.settings['preset'] or (s['preset'] not in ('combined','legacy','demo') and any(s[k]!=r.settings[k] for k in ('pv','demand','chp','year'))):
+            st.warning('入力ファイル・入力方式または対象年が変更されています。入力ページで確認してから実行してください。')
+            if st.button('入力ページへ',key='quick_back'):goto('input')
+            return
+        if s['preset'] not in ('combined','legacy','demo'):
+            a,b,c=st.columns(3)
+            for col,k,label in zip((a,b,c),('demand','pv','chp'),('年間需要 (kWh/年)','年間PV (kWh/年)','年間CHP (kWh/年)')):
+                if REGISTRY[k][s[k]].available and s[k]!='none':annual_field(k,label,'quick',col)
+        battery_fields('quick',r.prepared.legacy_battery)
+        st.caption('条件を変更しても再計算するまでは結果を更新しません。')
+        a,b=st.columns(2)
+        if a.button('入力ページへ',key='quick_input',use_container_width=True):goto('input')
+        if b.button('再計算【Recalculate】',type='primary',use_container_width=True):do_run()
+
+
+def kpi(host,title,accent,value,unit,rows):
+    mini=''.join(f'<div class="ss-mini"><span>{k}</span><strong>{v}</strong></div>' for k,v in rows)
+    host.markdown(f'<div class="ss-kpi" style="border-top:4px solid {accent}"><div class="ss-kpi-title" style="color:{accent}">{title}</div><div class="ss-kpi-big">{value}</div><div class="ss-unit">{unit}</div>{mini}</div>',unsafe_allow_html=True)
+
+
+def dashboard(r):
+    x=r.report; sums=x[ENERGY].sum(); b=r.battery; period=period_label(r); unit='kWh/年' if period=='年間' else 'kWh/期間'
+    a,c,d=st.columns(3)
+    kpi(a,'需要【Demand】','#304675',f'{sums.demand_kwh:,.1f}',unit,[('平均電力',f'{2*x.demand_kwh.mean():,.2f} kW'),('最大需要',f'{2*x.demand_kwh.max():,.2f} kW')])
+    kpi(c,'発電【Generation】','#9A6B10',f'{sums.generation_kwh:,.1f}',unit,[('PV発電',f'{sums.pv_kwh:,.1f} kWh'),('CHP発電',f'{sums.chp_kwh:,.1f} kWh')])
+    d.markdown(f'''<div class="ss-kpi" style="border-top:4px solid #305B9A"><div class="ss-kpi-title" style="color:#305B9A">系統連系【Grid】</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><div style="flex:1;min-width:95px;background:#EDF2FA;border-radius:7px;padding:8px"><div class="ss-unit">買電 · Import</div><strong style="font-size:clamp(1rem,1.5vw,1.45rem);color:#305B9A">{sums.buy_kwh:,.1f}</strong><div class="ss-unit">{unit}</div></div><div style="flex:1;min-width:95px;background:#FDF2EF;border-radius:7px;padding:8px"><div class="ss-unit">売電 · Export</div><strong style="font-size:clamp(1rem,1.5vw,1.45rem);color:#B54536">{sums.sell_kwh:,.1f}</strong><div class="ss-unit">{unit}</div></div></div><div class="ss-mini"><span>最大買電</span><strong>{2*x.buy_kwh.max():,.2f} kW</strong></div></div>''',unsafe_allow_html=True)
+    a,c=st.columns([1,1])
+    kpi(a,'蓄電池【Battery】','#26815B',f'{b.capacity*(b.maximum-b.minimum):,.2f}','使用可能容量 (kWh)',[('実効容量 / PCS',f'{b.capacity:,.1f} kWh / {b.pcs:,.1f} kW'),('充電 / 放電',f'{sums.charge_kwh:,.1f} / {sums.discharge_kwh:,.1f} kWh'),('蓄電池損失',f'{sums.loss_kwh:,.2f} kWh'),('初期 / 終了蓄電量',f'{b.capacity*b.initial:,.2f} / {x.soc_kwh.iloc[-1]:,.2f} kWh')])
+    share=f'{100*sums.self_kwh/sums.demand_kwh:.1f}%' if sums.demand_kwh>0 else '—'
+    kpi(c,'エネルギー指標【Performance】','#304675',share,'非系統供給率 · Non-grid supply',[('PV直接供給',f'{sums.pv_direct_kwh:,.1f} kWh'),('CHP直接供給',f'{sums.chp_direct_kwh:,.1f} kWh'),('非系統供給量',f'{sums.self_kwh:,.1f} kWh'),('終了SOC / 収支誤差',f'{x.soc_pct.iloc[-1]:.1f}% / {x.balance_error_kwh.abs().max():.1e} kWh')])
+    if sums.demand_kwh>0:
+        parts=[(sums.pv_direct_kwh,'#E9B949'),(sums.chp_direct_kwh,'#16998D'),(sums.discharge_kwh,'#305B9A'),(sums.buy_kwh,'#91AAD2')]
+        bars=''.join(f'<span style="width:{100*v/sums.demand_kwh:.6f}%;background:{color}"></span>' for v,color in parts if v>0)
+        st.markdown(f'''<div style="background:white;border:1px solid #DCE5F0;border-radius:10px;padding:12px"><strong style="color:#304675">需要の供給源構成</strong><div style="display:flex;height:14px;border-radius:6px;overflow:hidden;margin:8px 0">{bars}</div><div style="font-size:.8rem;color:#43566E">PV直接 {100*parts[0][0]/sums.demand_kwh:.1f}% ｜ CHP直接 {100*parts[1][0]/sums.demand_kwh:.1f}% ｜ 放電 {100*parts[2][0]/sums.demand_kwh:.1f}% ｜ 買電 {100*parts[3][0]/sums.demand_kwh:.1f}%</div></div>''',unsafe_allow_html=True)
+    st.caption('非系統供給＝需要−買電。初期蓄電量・CHPを含むため再エネ率とは異なります。')
+    if r.comparison:
+        with st.expander('蓄電池導入効果（蓄電池なしとの比較）'):
+            rows=[]
+            for name,key,with_b,unit in [('買電量','buy_kwh',sums.buy_kwh,'kWh'),('売電量','sell_kwh',sums.sell_kwh,'kWh'),('最大買電電力','peak_buy_kw',2*x.buy_kwh.max(),'kW')]:
+                base=r.comparison[key]; rows.append((name,round(base,3),round(float(with_b),3),round(base-with_b,3),unit))
+            st.dataframe(pd.DataFrame(rows,columns=['指標','蓄電池なし','蓄電池あり','減少量','単位']),hide_index=True,use_container_width=True)
+            st.caption('同じ入力プロファイルで比較。初期蓄電量の影響を含みます。')
+
+
+def charts(r):
+    x=r.report
+    st.subheader('時刻別平均【Average daily profile】')
+    months=sorted(x.timestamp.dt.month.unique().tolist())
+    a,b=st.columns(2)
+    if ss.get('average_lo') not in months:ss.average_lo=months[0]
+    lo=a.selectbox('開始月',months,format_func=lambda m:f'{m}月',key='average_lo')
+    ends=[m for m in months if m>=lo]
+    if ss.get('average_hi') not in ends:ss.average_hi=ends[-1]
+    hi=b.selectbox('終了月',ends,format_func=lambda m:f'{m}月',key='average_hi')
+    avg=average_profile(x[x.timestamp.dt.month.between(lo,hi)])
+    a,b=st.columns(2)
+    with a:
+        st.markdown('**① 時刻別平均・需給／蓄電池運転**');chart(operation_chart(avg,avg.index.tolist()),'avg_op')
+    with b:
+        st.markdown('**② 時刻別平均・需要の供給源構成**');chart(supply_chart(avg,avg.index.tolist()),'avg_mix')
+    st.caption('指定月の各30分時刻の平均電力（kW）。蓄電量はkWh。複数年は同じ月を集計。')
+    st.subheader('③ 月別需給結果【Monthly results】')
+    chart(supply_chart(r.monthly,r.monthly.index.strftime('%Y-%m').tolist(),monthly=True),'monthly_mix')
+    st.caption('積上げ＝PV直接供給＋CHP直接供給＋放電＋買電。発電・売電の線は別表示。単位：kWh。')
+    st.subheader('詳細需給【Detailed operation】')
+    first,last=x.timestamp.iloc[0].date(),x.timestamp.iloc[-1].date()
+    a,b=st.columns(2)
+    if not first<=ss.get('detail_day',first)<=last:ss.detail_day=first
+    day=a.date_input('対象日（1日目）',first,min_value=first,max_value=last,key='detail_day')
+    days=b.selectbox('表示日数',[1,3,7,10,14,30],index=3,key='detail_days')
+    p=power_frame(x[(x.timestamp>=pd.Timestamp(day))&(x.timestamp<pd.Timestamp(day)+pd.Timedelta(days=days))])
+    st.caption(f'{len(p):,} / {48*days:,} コマ（入力期間の末尾では短縮）')
+    st.markdown('**④ 発電・蓄電池・系統連系状況**');chart(operation_chart(p,p.timestamp,kind='date'),'detail_op')
+    st.markdown('**⑤ 需要の供給源構成**');chart(supply_chart(p,p.timestamp,kind='date'),'detail_mix')
+    st.markdown('**⑥ 蓄電池SOC推移**')
+    fig=soc_chart(p)
+    if r.battery.capacity>0:
+        for y in (r.battery.minimum*100,r.battery.maximum*100):fig.add_hline(y=y,line_dash='dot',line_color='#94A3B8')
+    chart(fig,'detail_soc')
+
+
+def results_page(r):
+    st.title('試算結果【Simulation results】');context(r);quick(r);dashboard(r);charts(r)
+    with st.expander('試算根拠・適用条件'):
+        basis_table(r)
+
+
+def basis_table(r):
+    b=r.battery
+    table([('案件名',r.settings['project'] or '未設定'),('施設種別',r.settings['facility']),('所在地',r.settings['location'] or '未設定'),('担当者',r.settings['engineer'] or '未設定'),('需要データ',r.prepared.basis['demand']),('PVデータ',r.prepared.basis['pv']),('CHPデータ',r.prepared.basis['chp']),('対象暦',r.prepared.basis['calendar']),('入力ファイル',r.prepared.basis.get('file','なし')),('システム容量', 'Excel保存値はSOC基準容量' if r.used_saved_battery else f'{r.settings["capacity"] if r.settings["battery_enabled"] else 0:g} kWh'),('容量補正係数','Excel保存値（再補正なし）' if r.used_saved_battery else f'{r.settings["factor"]:g}%'),('実効容量・PCS',f'{b.capacity:g} kWh / {b.pcs:g} kW'),('SOC範囲',f'{b.minimum:.1%}–{b.maximum:.1%}'),('初期SOC',r.initial_policy+f'（{b.initial:.1%}）'),('充電／放電効率',f'{b.eta_charge:.1%} / {b.eta_discharge:.1%}'),('配分',ALLOC[r.allocation]),('備考',r.settings['remarks'] or 'なし')])
+
+
+def data_page(r):
+    st.title('詳細データ・検証');context(r)
+    st.subheader('試算根拠・適用条件');basis_table(r)
+    st.subheader('計算検証【Validation】')
+    names=['AC側収支誤差','需要供給収支誤差','蓄電量収支誤差','SOC制約超過','PCS制約超過','期間全体収支誤差']
+    st.dataframe(pd.DataFrame([(n,f'{v:.3e}','OK' if abs(v)<=1e-6 else 'NG') for n,v in zip(names,r.checks.values())],columns=['検証項目','誤差 (kWh)','判定']),hide_index=True,use_container_width=True)
+    st.caption('内部整合性の確認。実測・Excelとの全コマ比較やモデル妥当性を保証するものではありません。')
+    st.subheader('月別集計');st.dataframe(r.monthly.round(3),use_container_width=True)
+    with st.expander('標準化入力（先頭100コマ）'):st.dataframe(r.prepared.frame.head(100),hide_index=True,use_container_width=True)
+    with st.expander('30分計算結果（先頭100コマ）'):st.dataframe(r.output.head(100),hide_index=True,use_container_width=True)
+    if r.prepared.reference:
+        with st.expander('既存Excel保存値（参考・今回計算とは別）'):
+            ref=r.prepared.reference
+            for title,key in [('案件情報','info'),('需給指標','energy'),('料金比較条件','tariff'),('顧客目線','customer'),('事業収支','business')]:
+                st.markdown('**'+title+'**');table(ref[key])
+            st.warning('料金・事業収支はExcel保存値。今回の計算には連動しません。')
+
+
+def export_page(r):
+    st.title('レポート出力【Export】');context(r)
+    st.caption('すべて前回の計算結果と適用条件に対応します。CSVの内部列名は既存互換の英語です。')
+    a,b=st.columns(2)
+    a.download_button('30分計算結果 CSV',r.output.to_csv(index=False).encode('utf-8-sig'),'simulation.csv','text/csv',use_container_width=True)
+    b.download_button('月別集計 CSV',r.monthly.to_csv().encode('utf-8-sig'),'monthly_summary.csv','text/csv',use_container_width=True)
+    a.download_button('標準化入力 CSV',r.prepared.frame.to_csv(index=False).encode('utf-8-sig'),'normalized_inputs.csv','text/csv',use_container_width=True)
+    b.download_button('試算条件・検証 JSON',json.dumps(metadata(r),ensure_ascii=False,indent=2).encode('utf-8'),'simulation_basis.json','application/json',use_container_width=True)
+    st.info('PDF・既存Excelレポート：V0.7予定。料金・JEPX：V0.8予定。')
+
+with st.sidebar:
+    st.markdown('#### メニュー')
+    page=st.radio('Navigation',list(PAGES),format_func=PAGES.get,key='nav',label_visibility='collapsed')
+    st.divider()
+    st.caption('社内レビュー版 V0.3a')
+    st.caption('PV・CHP・蓄電池 ｜ 料金計算未実装')
+    if ss.result:st.caption('前回計算結果あり' if not stale(ss.result) else '前回結果あり・条件変更済')
+    else:st.caption('未計算')
+
+if page=='input':input_page()
+elif ss.result is None:
+    st.title(PAGES[page][4:]);st.info('最初に案件・入力条件ページで計算を実行してください。')
+    if st.button('入力ページへ'):goto('input')
+elif page=='results':results_page(ss.result)
+elif page=='data':data_page(ss.result)
+else:export_page(ss.result)
