@@ -38,3 +38,12 @@ Demand red, PV yellow, CHP teal, import light blue, export grey, charge green, d
 - `test_engine.py`, `test_reporting.py`, `test_v03a.py`: regression and feature checks.
 
 For V0.3b add new validated adapters and their data library to the registry. The common 30-minute engine interface and results page remain the same. Do not mark a method available until its implementation and data are verified. See master roadmap for deferred work.
+
+## V0.3a.1 — presentation refinement
+
+- `ui.py`: `SECTION_COLORS`, `section()` control the input headers; `CSS` controls the sidebar size, navigation and card styling. `COLORS` is the shared palette for plots and PV/CHP dashboard text. PV uses darker ochre for readability; CHP uses teal. `battery_diagram()`, `supply_donut()` and `comparison_html()` create the new visuals.
+- `app.py`: `battery_fields()` uses two SOC sliders; initial SOC remains read-only and bounded by the existing calculation policy. Both input and quick-adjustment screens use the same function. `dashboard()` shows the non-grid/grid donut, four-source stacked bar and visible no-battery comparisons when an effective capacity and PCS are positive. `charts()` retains all six charts.
+- `input_methods.py`: `PRESET_HELP` explains each preset. Regional weather estimate is still under development; the supported input methods have not changed.
+- `report_view.py`: seven report sections based on the legacy `試算概要` sheet. Current results use the last completed run; legacy saved values are separately shown. Financial values are not calculated, and source-attributed battery discharge / renewable share are not claimed.
+- `simulation.py`: adds optional facility name, voltage class and reference PV capacity metadata, plus the revision string. The numerical functions are unchanged. The PV capacity entry is descriptive only.
+- `test_ui_patch.py`: tests visual data, zero cases, color consistency and report group mapping. These are not browser interaction tests.

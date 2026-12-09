@@ -12,9 +12,9 @@ from reporting import legacy_reference, report_frame, monthly_report
 from profiles import annual_index, validate_frame, is_full_year, sample_frame
 from input_methods import REGISTRY, missing_methods
 
-VERSION='0.3a'
+VERSION='0.3a.1'
 DEFAULTS={
-    'project':'','project_id':'','facility':'未指定','engineer':'','location':'','region':'未指定','scenario':'','remarks':'',
+    'project':'','project_id':'','facility_name':'','voltage':'未指定','pv_capacity_note':'','facility':'未指定','engineer':'','location':'','region':'未指定','scenario':'','remarks':'',
     'year':2026,'preset':'basic','pv':'math','demand':'daytime','chp':'annual',
     'annual_pv':200000.,'annual_demand':500000.,'annual_chp':288000.,
     'battery_enabled':True,'capacity':430.,'factor':96.,'pcs':100.,'minimum':10.,'maximum':100.,'eta_c':95.,'eta_d':95.,'allocation':'proportional',
