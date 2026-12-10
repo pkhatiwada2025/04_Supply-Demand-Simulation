@@ -181,7 +181,13 @@ def gps_ready():
 
 def gps_controls():
     subheading(st,'pv','設置条件（実験機能）','Site conditions · experimental')
-    st.caption('緯度・経度は案件情報で入力 / Coordinates: project information above.')
+
+    st.caption('設置地点の緯度・経度を入力 / Enter project coordinates.')
+
+    a,b=st.columns(2)
+    field('latitude','緯度【Latitude】','text_input',host=a,placeholder='35.68')
+    field('longitude','経度【Longitude】','text_input',host=b,placeholder='139.76')
+
     a,b=st.columns(2)
     field('gps_tilt','傾斜角【Tilt】 (°)',host=a,min_value=0,max_value=90,step=1)
     field('gps_azimuth','方位角【Azimuth】 (°)',host=b,min_value=0,max_value=359,step=1)
@@ -416,8 +422,8 @@ def input_page():
         field('scenario','試算ケース名【Scenario】','text_input',host=b,placeholder='例：Case A')
         field('location','所在地【Location】','text_input',host=a,placeholder='都道府県・市町村')
         field('region','地域【Region】','selectbox',host=b,options=['未指定']+list(REGION_NAMES))
-        field('latitude','緯度【Latitude】','text_input',host=a,placeholder='35.68')
-        field('longitude','経度【Longitude】','text_input',host=b,placeholder='139.76')
+        # field('latitude','緯度【Latitude】','text_input',host=a,placeholder='35.68')
+        # field('longitude','経度【Longitude】','text_input',host=b,placeholder='139.76')
         field('facility','施設種別【Facility type】','selectbox',host=a,options=list(FACILITIES),format_func=lambda v:v+' / '+FACILITIES[v])
         with st.expander('詳細情報（任意）【Optional details】'):
             a,b=st.columns(2)
