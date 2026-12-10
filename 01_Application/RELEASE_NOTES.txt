@@ -1,0 +1,9 @@
+SMART SOLAR Supply–Demand Simulation V0.3.1 — Internal Review
+社内レビュー版 / Preliminary engineering review only.
+
+New: independent PV/demand/CHP adapters, facility profiles, raw demand CSV/XLSX, METPV pair candidate processing, regional profile loader, persistent quick adjustment, full-period plots, A4 landscape PDF.
+The physical dispatch engine is unchanged. No tariff model, JEPX, full site-specific annual PV yield model, actual historical reference library or legacy workbook output. Raw demand leap-year matrix processing is not supported (no automatic deletion). Standardized actual leap-year data is supported.
+NEDO-derived candidate CSV files and raw NEDO data are intentionally excluded from the default user distribution pending permissions. The developer can build a separate approved package only after documented authorization. Candidate engineering assumptions still require validation.
+Browser/Windows launcher verification is required before company distribution. Python 3.13 recommended; initial dependency installation needs company-approved access. No remote server; binds loopback only.
+
+V0.3.1: GPS-based METPV-20 normalized profile acquisition is implemented experimentally; live access is disabled by default and locked off in review builds. No live test or access approval is claimed. The user supplies annual PV kWh. Only after documented authorization may the developer enable a local test; no repeated downloads on simulation.

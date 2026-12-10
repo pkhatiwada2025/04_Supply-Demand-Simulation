@@ -1,0 +1,112 @@
+{
+  "hokkaido": {
+    "station": "ASAHIKAWA",
+    "station_id": "12442",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm12442year.csv": "0fd5390836ef8212d44cced0171e258b63e211354f9e159a8e05c73ae087d7a0",
+      "rm12442year_d000s30.csv": "7cc8d9d976b5f6cdae4fa11bd040f178e66df501267c01255d6c7c270df95d14"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "tohoku": {
+    "station": "MORIOKA",
+    "station_id": "33431",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm33431year.csv": "4b4b49ba2b875a65a428424c1ecc0e824212ee65e3cfaf919fe1a34d63350fec",
+      "rm33431year_d000s30.csv": "7335f2d74d706a10f352bd9fafb3e02d4ef53598d6a6594b95e848fc51edc679"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "kanto": {
+    "station": "SAITAMA",
+    "station_id": "43241",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm43241year.csv": "712d9ee3c46e0061e45cc7c94c407e0e5e71dba5a5d32ac42f2e3f4d8d453d7a",
+      "rm43241year_d000s30.csv": "b6a8212375404d3033d83056059f1ef861d5709ffa8b797190331e74e811dbe0"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "chubu": {
+    "station": "NAGOYA",
+    "station_id": "51106",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm51106year.csv": "90241877c1337c6831cda8ae1b9b22adc307a6413a24b62ba461475941d5a5eb",
+      "rm51106year_d000s30.csv": "f5dccea9887e6c09062533e050829ab51623efe99dcbda0127d68572bc82969b"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "hokuriku": {
+    "station": "KANAZAWA",
+    "station_id": "56227",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm56227year.csv": "387a94d38158b2cbcaadaccca6233f6f78495bc53959d4b6ea7718a9c25646b4",
+      "rm56227year_d000s30.csv": "fee21a46b8c86e0581cf36fde1636c501fedb0ec0f811b7c12fea2fdceb77aa7"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "kansai": {
+    "station": "KYOTO",
+    "station_id": "61286",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm61286year.csv": "2d36202bde1cf3ab60806939bea13fccf33c73d9acb3d9cabb6d98e212b8bcd6",
+      "rm61286year_d000s30.csv": "0b182b3ea1fed9df1526df9fe132f789e028029892029fa5eaed10aaa643a4e7"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "chugoku": {
+    "station": "HIROSHIMA",
+    "station_id": "67437",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm67437year.csv": "d5c0ac6ed68e4772d17553341802543d8047d1ed57932ad7c24962ab4022b9a8",
+      "rm67437year_d000s30.csv": "c4a4c8062ba29432bc66abebe0e8bd42665568a3f6c93512f7e84674ea6e525a"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "shikoku": {
+    "station": "KOCHI",
+    "station_id": "74181",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm74181year.csv": "631096c6db63fe4bcbaf6afd0ce9b5696a406032475cfaf4befda683d54b5264",
+      "rm74181year_d000s30.csv": "fd559e19528c77a1bd088ad9f945eb5f68252bf7362ed7bf08d81436991d00a4"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "kyushu": {
+    "station": "KUMAMOTO",
+    "station_id": "86141",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm86141year.csv": "3b47742079e086d4d81607b0e4eebf8fcacc7bb563d1a27b8d154bd9b50d48ff",
+      "rm86141year_d000s30.csv": "5368797749c46366d2a31650564088d8d46e5bed8aaac907f38e05b2b056d3a8"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  },
+  "okinawa": {
+    "station": "NAHA",
+    "station_id": "91197",
+    "method": "B",
+    "orientation": "south 30 degrees",
+    "source_sha256": {
+      "hm91197year.csv": "b3115557b56066d75f660696da34e5be4018a4464b58a11c33a5af3c2ac604f1",
+      "rm91197year_d000s30.csv": "5d052e256f2203c72f534cb01e40c6c79687ae6cc0c4eb2ba4a5440afa4ea550"
+    },
+    "approval": "candidate; redistribution not confirmed"
+  }
+}
