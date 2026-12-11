@@ -221,3 +221,25 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Smart Solar review: local-only artifacts. Git ignore does NOT remove tracked files/history.
+**/.streamlit/secrets.toml
+.env
+.env.*
+!/README.md
+/07_Personal_Notes/
+/06_Reference/
+/audit/
+/05_Releases/*.zip
+**/raw_nedo/
+**/raw_data/
+**/customer_data/
+**/data/pv_profiles/*.csv
+**/data/pv_profiles/profile_metadata.json
+*.xlsx
+*.xlsm
+*.xls
+*.zip
+/03_Data_Processing/01_NEDO_PV/verification/
+**/PACKAGE_MANIFEST.json
+**/REVIEW_BUILD.json

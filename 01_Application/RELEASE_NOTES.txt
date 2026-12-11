@@ -1,0 +1,18 @@
+SMART SOLAR Supply–Demand Simulation V0.3.2 — 2026-12-11
+Internal review & feedback only / 社内レビュー・意見収集専用
+External cloud trial: dummy data only. Not a formally approved company system.
+
+New: bilingual Home and Quick Start, independent input workflow, bilingual data labels,
+conditional METPV coordinates, normal CHP-off default, Excel/CSV templates, on-demand
+METPV verification exports (permission-dependent), result duration and benefit indicators,
+feedback email, confirmed session clear, version-matched bilingual manual.
+The physical dispatch engine, demand preprocessing and legacy import are unchanged.
+Detailed graphs retain the developer's selected-period optimization; full year is optional.
+Live acquisition is disabled by default. Authorized trial deployment can configure it;
+the offline review ZIP explicitly denies live acquisition. Raw/derived source exports
+and regional candidate distribution require separate authorization.
+Do not upload customer or confidential data, even when app access is private.
+No JEPX, tariffs, financial modeling, formal engineering approval, or capacity-based annual PV yield.
+Raw demand leap-year matrix remains unsupported; standardized 30-minute leap-year energy works.
+Streamlit/Windows and cloud acceptance must be verified by the developer before inviting reviewers.
+See 01_Application/manuals/SmartSolar_User_Manual.pdf or manuals/SmartSolar_User_Manual.pdf in the offline ZIP.
