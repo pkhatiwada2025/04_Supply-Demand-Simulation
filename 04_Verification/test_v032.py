@@ -68,6 +68,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(replay.calls),3);self.assertIs(session.acquire(s,fetcher=replay),p);self.assertEqual(len(replay.calls),3);session.clear_profile();self.assertIsNone(session.active)
     def test_manual_and_feedback(self):
         self.assertTrue((ROOT/'manuals/SmartSolar_User_Manual.pdf').read_bytes().startswith(b'%PDF'))
+        self.assertTrue((ROOT/'manuals/Quick_Start_Guide.pdf').read_bytes().startswith(b'%PDF'))
         self.assertIn('pkhatiwada@smartsolar.co.jp',feedback_url());self.assertIn('V0.3.2',feedback_url());r=compute(user_defaults());r.settings['project']='../../bad/file';self.assertNotIn('/',filename(r,'report','pdf'))
     def test_graph_selected_period(self):
         from reporting import power_frame
@@ -78,4 +79,4 @@ class ReviewTests(unittest.TestCase):
         spec=importlib.util.spec_from_file_location('builder',ROOT.parent/'02_Development/build_release.py');b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
         with tempfile.TemporaryDirectory() as d:
             with ZipFile(b.build(Path(d)/'review.zip')) as z:
-                names=z.namelist();self.assertIn('manuals/SmartSolar_User_Manual.pdf',names);self.assertIn('review_config.py',names);self.assertNotIn('audit/defined_names.csv',names);self.assertFalse(any(n.endswith('secrets.toml') for n in names));self.assertEqual(json.loads(z.read('PACKAGE_MANIFEST.json'))['version'],'0.3.2')
+                names=z.namelist();self.assertIn('manuals/SmartSolar_User_Manual.pdf',names);self.assertIn('manuals/Quick_Start_Guide.pdf',names);self.assertIn('review_config.py',names);self.assertNotIn('audit/defined_names.csv',names);self.assertFalse(any(n.endswith('secrets.toml') for n in names));self.assertEqual(json.loads(z.read('PACKAGE_MANIFEST.json'))['version'],'0.3.2')

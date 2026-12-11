@@ -2,6 +2,13 @@
 
 This document records significant application changes, improvements and development milestones in reverse chronological order.
 
+## V0.3.2 — Documentation revision 1 — 2026-12-11
+
+- Updated the full bilingual manual with the application logo and user-supplied results screenshot; added a one-page bilingual flowchart PDF.
+- Added Home download for Quick Start; included it in offline releases.
+- Corrected sidebar contrast for light buttons and warnings; retained confirmation behavior and calculation logic.
+- Requires local/cloud visual acceptance after applying the patch.
+
 ## V0.3.2 — 2026-12-11 — Internal Review & User Experience
 
 - Added bilingual Home, Quick Start, downloadable 17-page bilingual manual, references, feedback and dummy-data security notices.

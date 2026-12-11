@@ -1,0 +1,4 @@
+# Keep binary documents and image assets byte-exact in Git.
+*.pdf binary
+*.webp binary
+*.png binary
