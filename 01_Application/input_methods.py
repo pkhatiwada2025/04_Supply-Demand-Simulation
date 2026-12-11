@@ -99,26 +99,29 @@ PRESET_HELP['gps']='緯度・経度・傾斜角・方位角からNEDO参照分�
 from dataclasses import replace
 _USER_LABELS={
  'pv':{
- 'math':('年間発電量・簡易分布【Annual PV – Basic profile】','⚠️ 固定の6～18時分布、季節変動なし / Assumed daylight shape; no seasonality.'),
- 'regional':('年間発電量・地域別METPV-20【Annual PV – Regional METPV】','⚠️ 南向き30°の代表年候補データ。年間発電量は指定値 / Reference weather, south 30°; annual energy supplied by user.'),
- 'gps':('年間発電量・METPV-20自動取得【Annual PV – Automatic METPV】','⚠️ 試験機能。年間発電量を地点別分布に配分 / Experimental distribution of user-specified annual energy.'),
- 'nedo_raw':('METPV-20生データ取込【Raw METPV-20 import】','⚠️ 南向き30°の原本2ファイル・暫定温度補正 / Original pair, south 30°, provisional temperature correction.'),
- 'irradiation':('30分日射データ取込【30-min irradiation】','日射量から分布を作り年間発電量に配分 / Irradiation shape scaled to annual PV energy.'),
- 'weights':('正規化発電分布データ取込【Normalized PV profile】','無次元の非負分布を年間発電量に配分 / Dimensionless weights; annual energy adjustable.'),
- 'actual':('30分発電電力量データ取込【30-min PV energy】','実績またはモデルの電力量を保持 / Uploaded measured or modeled interval energy; no scaling.'),
- 'hourly':('1時間発電電力量データ取込【Hourly PV energy】','⚠️ 1時間電力量を均等に2分割 / Hourly energy split equally into two half-hours.'),
- 'none':('太陽光発電なし【No PV】','PVを0とします / Zero PV generation.')},
+  'math':('年間発電量・簡易分布【Annual PV – Basic profile】','6～18時の簡易発電パターンを毎日繰り返し、年間発電量を配分します。季節・気象変動は考慮しません。 / Uses the same assumed 06:00–18:00 daylight profile every day, scaled to annual PV energy; no seasonal or weather variation.'),
+  'regional':('年間発電量・地域別METPV-20【Annual PV – Regional METPV】','選択地域の代表1地点のMETPV-20平均年参考データ（南向き・傾斜角30°）から作成した発電分布に、指定年間発電量を配分します。設置地点の実気象とは異なる場合があります。 / Scales a preprocessed average-year METPV-20 profile from one representative station per region (south-facing, 30° tilt) to the specified annual PV energy; actual site weather may differ.'),
+  'gps':('年間発電量・METPV-20自動取得【Annual PV – Automatic METPV】','入力座標に最も近い観測地点のMETPV-20平均年気象・指定方位角／傾斜角の傾斜面日射データを取得し、暫定温度補正を含む30分発電分布を作成します。年間発電量は入力値です。 / Fetches nearest-station average-year weather and inclined-plane irradiation for the requested orientation, prepares a 30-min profile with provisional temperature correction, and scales it to user-specified annual energy.'),
+  'nedo_raw':('METPV-20生データ取込【Raw METPV-20 import】','同一地点のMETPV-20気象・傾斜面日射量の原本2ファイル（南向き30°）を使用します。暫定温度補正と30分分布への変換を行い、指定年間発電量を配分します。 / Processes the original weather and inclined-plane irradiation file pair from the same station (south 30°), applies provisional temperature correction, and scales the 30-min distribution to annual PV energy.'),
+  'irradiation':('30分日射データ取込【30-min irradiation】','30分日射量（kWh/m²又は平均W/m²）を発電分布の重みとして使用し、指定年間発電量を配分します。設備容量からの発電量推定や追加の温度補正は行いません。 / Uses 30-min irradiation as distribution weights, scaled to annual PV energy; no capacity-based yield estimate or additional temperature correction.'),
+  'weights':('正規化発電分布データ取込【Normalized PV profile】','アップロードした非負の無次元発電分布を正規化し、指定年間発電量に配分します。年間発電量を変更しても分布の形状は維持されます。 / Normalizes uploaded nonnegative dimensionless weights and scales them to annual PV energy, retaining the distribution shape.'),
+  'actual':('30分発電電力量データ取込【30-min PV energy】','実績又はモデルの30分電力量を使用します。平均kWの場合は0.5時間を乗じてkWhに変換し、年間発電量は合計から求めます。再配分は行いません。 / Uses uploaded measured or modeled interval energy; average kW is converted to kWh, annual energy is summed, and no rescaling is applied.'),
+  'hourly':('1時間発電電力量データ取込【Hourly PV energy】','1時間電力量を均等に2分割して30分電力量に変換します。年間合計は保持しますが、時間内の変動は再現できません。 / Splits each hourly energy value equally into two half-hours, preserving annual energy but not within-hour variation.'),
+  'none':('太陽光発電なし【No PV】','太陽光発電量を全時間帯で0とします。 / Assumes zero PV generation in every interval.'),
+ },
  'demand':{
- 'facility':('年間需要量・施設別標準分布【Facility profile】','⚠️ 平日・週末の仮定分布。祝日・季節補正なし / Assumed pattern, no holidays or seasonality.'),
- 'daytime':('年間需要量・昼間需要型【Daytime profile】','⚠️ 8～18時は基準の1.5倍 / Assumed 1.5× daytime demand.'),
- 'constant':('年間需要量・一定需要型【Constant profile】','年間一定電力を仮定 / Assumed constant power.'),
- 'normalized':('正規化需要分布データ取込【Normalized demand profile】','無次元分布を年間需要量に配分 / Dimensionless weights scaled to annual demand.'),
- 'actual':('30分需要電力量データ取込【30-min demand data】','入力電力量を保持 / Uploaded interval energy, no scaling.'),
- 'raw':('需要生データ取込【Raw demand CSV/Excel】','日付＋48コマ。うるう年の生データは未対応 / Date + 48 slots; raw leap-year matrix unsupported.')},
+  'facility':('年間需要量・施設別標準分布【Facility profile】','選択施設の平日・週末の仮定需要パターンを使用し、指定年間需要量を配分します。実測値ではなく、祝日・季節変動は考慮しません。 / Uses assumed facility-specific weekday/weekend patterns scaled to annual demand; not measured data; no holiday or seasonal correction.'),
+  'daytime':('年間需要量・昼間需要型【Daytime profile】','毎日8～18時の需要を基準の1.5倍、その他を基準値として年間需要量を配分します。曜日・季節変動は考慮しません。 / Assumes demand at 1.5× base level from 08:00 to 18:00 each day, otherwise at base level; no weekday or seasonal variation.'),
+  'constant':('年間需要量・一定需要型【Constant profile】','年間需要量を全30分コマに均等配分します。年間を通じて需要電力が一定であると仮定します。 / Distributes annual demand equally over all half-hour intervals, assuming constant power throughout the year.'),
+  'normalized':('正規化需要分布データ取込【Normalized demand profile】','アップロードした非負の無次元需要分布を正規化し、指定年間需要量に配分します。年間需要量を変更しても分布の形状は維持されます。 / Normalizes uploaded nonnegative dimensionless demand weights and scales them to annual demand, preserving the distribution shape.'),
+  'actual':('30分需要電力量データ取込【30-min demand data】','実績又はモデルの30分需要電力量を使用します。平均kWは0.5時間を乗じてkWhに変換します。年間需要量は合計から求め、再配分は行いません。 / Uses uploaded measured or modeled interval energy; converts average kW to kWh and sums annual demand without rescaling.'),
+  'raw':('需要生データ取込【Raw demand CSV/Excel】','日付＋48コマの需要CSV／Excelを標準30分電力量データへ変換します。指定単位に従いkWhに換算し、年間合計を求めます。うるう年の生データ形式は未対応です。 / Converts date-plus-48-slot CSV/Excel data into standard half-hour energy, converts units to kWh and sums annual demand; raw leap-year matrices are unsupported.'),
+ },
  'chp':{
- 'none':('CHP発電なし【No CHP】','CHPを0とします / Zero CHP generation.'),
- 'annual':('年間発電量・一定出力【Annual CHP – Constant output】','⚠️ 全コマ均等、保守停止なし / Constant output, no maintenance schedule.'),
- 'profile':('30分発電電力量データ取込【30-min CHP energy】','入力電力量を保持 / Uploaded interval energy, no scaling.')}
+  'none':('CHP発電なし【No CHP】','CHP発電量を全時間帯で0とします。 / Assumes zero CHP generation.'),
+  'annual':('年間発電量・一定出力【Annual CHP – Constant output】','年間CHP発電量を全30分コマに均等配分します。停止・保守期間や負荷変動は考慮しません。 / Distributes annual CHP energy equally across intervals, without outages, maintenance or load variation.'),
+  'profile':('30分発電電力量データ取込【30-min CHP energy】','実績又はモデルの30分CHP発電電力量を使用します。平均kWはkWhに換算し、年間合計を求めます。再配分は行いません。 / Uses uploaded measured or modeled CHP energy, converts average kW to kWh, and sums annual energy without rescaling.'),
+ },
 }
 for _kind,_methods in _USER_LABELS.items():
     for _id,(_label,_guidance) in _methods.items():
