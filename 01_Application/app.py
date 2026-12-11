@@ -798,8 +798,25 @@ with st.sidebar:
 if page=='home':
     manual=ROOT/'manuals/SmartSolar_User_Manual.pdf'
     welcome_page(st,goto,manual.read_bytes() if manual.is_file() else None)
-    if st.button('ダミー例の初期値を使用【Load dummy example】'):
-        ss.confirm_clear=True;st.rerun()
+    if st.button('サンプルデータで試算する【Try a sample simulation】'):
+        ss.confirm_dummy = True
+
+    if ss.get('confirm_dummy', False):
+        st.warning(
+            '現在の入力条件と試算結果がリセットされます。'
+            ' / Existing inputs and results will be reset.'
+        )
+
+        a, b = st.columns(2)
+
+        if a.button('読込・試算開始【Load & start】',
+                    key='dummy_yes'):
+            ss.confirm_dummy = False
+            reset_session()
+
+        if b.button('取消【Cancel】', key='dummy_no'):
+            ss.confirm_dummy = False
+            st.rerun()
 elif page=='input':input_page()
 elif ss.result is None:
     st.title(PAGES[page][4:]);st.info('最初に案件・入力条件ページで計算を実行してください。 / Run a simulation from Inputs first.')
