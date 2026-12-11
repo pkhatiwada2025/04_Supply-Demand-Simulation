@@ -16,3 +16,5 @@ No JEPX, tariffs, financial modeling, formal engineering approval, or capacity-b
 Raw demand leap-year matrix remains unsupported; standardized 30-minute leap-year energy works.
 Streamlit/Windows and cloud acceptance must be verified by the developer before inviting reviewers.
 See 01_Application/manuals/SmartSolar_User_Manual.pdf or manuals/SmartSolar_User_Manual.pdf in the offline ZIP.
+
+Documentation revision 1: one-page Quick Start PDF, updated manual with application logo and results screenshot, readable sidebar buttons and warnings. No calculation changes.

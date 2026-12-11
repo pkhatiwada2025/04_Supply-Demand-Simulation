@@ -1,5 +1,5 @@
 """Reproduce the bilingual landscape review guide with ReportLab.
-Run from any directory; no customer data, screenshots or network calls.
+Run from any directory; uses the supplied non-confidential results screenshot. No network calls.
 """
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -25,7 +25,7 @@ PAGES=[
 ('データセキュリティ','Data security','ダミー・合成データのみ使用してください。顧客の需要記録、実案件名・位置情報、機密資料・財務情報を入力しないでください。フィードバック時も機密情報を除いてください。','Use synthetic or dummy data only. Never upload actual customer records, confidential documents or financial information, or enter identifying project names or sensitive coordinates. Redact feedback screenshots.'),
 ('処理データの取扱い','Session data handling','アプリはアップロードや取得データをセッション内で処理し、意図的に永続保存しません。ただしクラウド側のログ・保持・削除を保証するものではありません。会社の承認・アクセス制限が必要です。','The app processes files and acquired profiles within its session without deliberately persisting them. This does not guarantee cloud-platform logging, retention or deletion. Company authorization and access controls are required.')]),
 ('アクセス・基本操作','Access & quick start',NAVY,[
-('01 ホームから開始','01 Start from Home','レビュー用URLを開き、許可されたアカウントでアクセスしてください。ホームの「試算を開始する」を選択。マニュアルPDFとクイックスタートもホームから利用できます。','Open the authorized review URL and sign in if required. Select Start Simulation on Home. The manual PDF and Quick Start are available there.'),
+('01 ホームから開始','01 Start from Home','レビュー用URLを開き、許可されたアカウントでアクセスしてください。ホームの「試算を開始する」を選択。ホームから1ページのクイックスタートPDFと詳細マニュアルPDFを取得できます。','Open the authorized review URL and sign in if required. Select Start Simulation on Home. Download the one-page Quick Start PDF or the full User Manual PDF from Home.'),
 ('02 案件・入力条件','02 Inputs','対象年を選択し、ダミーの案件情報を入力します。PV・需要・CHPのデータ方法をそれぞれ選び、年間電力量やファイル、蓄電池条件を設定します。CHPの初期設定はなしです。','Select the year and optional dummy project details. Choose PV, demand and CHP input methods independently, then set annual totals or upload files and enter battery conditions. CHP is off initially.'),
 ('03 入力確認・実行','03 Preview and run','不足・エラーがないことを確認し、入力確認（Preview）で年間合計や初日のグラフを確認します。計算実行（Run）で結果ページへ移動します。','Check required inputs and use Preview to inspect annual totals and the first-day profile. Run moves to Results after a successful calculation.'),
 ('04 結果から出力まで','04 Review and export','結果ページの左側で条件調整を行い、詳細データ・検証で数値整合性を確認します。レポート出力でCSV・JSONを取得し、必要な場合のみPDFを作成します。','Adjust settings in the Results sidebar; use Validation for numerical checks. Reports provides CSV and JSON, plus on-demand PDF generation.')]),
@@ -73,7 +73,7 @@ PAGES=[
 ('書式を取得','Download templates','データ方法と単位を先に選択。CSV書式は直接取得できます。「Excel書式を準備」でXLSXを生成し、表示されたダウンロードボタンから取得します。','Select source method and unit first. Download the CSV template directly, or select Prepare XLSX, then Download XLSX. Excel is generated on demand to avoid slowing ordinary input adjustments.'),
 ('データを入力・取込','Fill and upload','ExcelはInput_Dataシートの入力セルをすべて埋めます。Instructionsは説明用。列名・時刻・並び順を変更しないでください。生需要のみ日付＋48列形式。原本METPVは加工せず取込。','Fill all input cells in Input_Data; Instructions is guidance only. Preserve headers, timestamps and order. Raw demand uses a date + 48 values. METPV files retain their original format.'),
 ('入力確認と計算','Preview and run','年間値・ファイル・地域等の必須項目を設定すると、入力確認と計算実行が可能になります。入力確認で標準化データ・合計・初日パターンを確認。失敗時は表示された条件を修正。','Once required sources are present, preview and run. Preview standardized values, totals and first-day patterns. If validation fails, correct the indicated input rather than substituting assumed data.'),
-('処理時間・データ保護','Processing and data handling','大きい処理では実際の処理中表示が出ます。意図的な待機はありません。アップロードは20 MBまで。ダミーデータのみ使用し、不要なデータはセッション消去で解除します。','Slow operations show a real processing indicator; no artificial delay is added. Upload limit is 20 MB per file. Use dummy data only and clear the session when finished.')]),
+('処理時間・データ保護','Processing and data handling','大きい処理では実際の処理中表示が出ます。意図的な待機はありません。アップロードは20 MBまで。ダミーデータのみ使用し、左側の「入力・結果を消去」を押し、「消去」で確定するとダミー初期値に戻ります。「取消」で中止できます。','Slow operations show a real processing indicator; no artificial delay is added. Upload limit is 20 MB per file. Use dummy data only. In the sidebar select Clear session data, then Clear to restore dummy defaults, or Cancel to keep inputs and results.')]),
 ('試算結果・条件調整','Results & quick adjustment',NAVY,[
 ('結果の読み方','Read the results','年間需要、発電、買電・売電、蓄電池損失を確認。供給源構成はPV直接・CHP直接・放電・買電の内訳。非系統供給率はCHPと初期蓄電量を含むため再エネ率ではありません。','Inspect demand, generation, import/export and battery losses. Supply composition separates PV direct, CHP direct, discharge and grid imports. Non-grid supply includes CHP and initial storage; it is not a renewable share.'),
 ('条件調整','Quick adjustment','左メニュー直下の条件調整で年間値（変更可能な方式のみ）と蓄電池・PCS・SOC・効率を変更。自動再計算OFFでは再計算ボタンを押すまで前回結果を保持します。','Quick adjustment sits directly under navigation. Change scalable annual totals, battery, PCS, SOC and efficiencies. With auto calculation off, the last valid result remains until Recalculate is pressed.'),
@@ -91,7 +91,7 @@ PAGES=[
 ('例4：混合データ','Example 4: mixed sources','需要生データの合成例（35,040 kWh）、PV年間値100,000 kWh、CHP30分データ1 kWh/コマを組合せると、2026年のCHPは17,520 kWh。各入力年間値とエネルギー収支を確認。','Mix the dummy raw demand example (35,040 kWh), annual PV 100,000 kWh and 1 kWh of CHP each half-hour. In 2026 the CHP total is 17,520 kWh. Verify each annual input total and the energy balance.')]),
 ('開発状況・制約・今後','Development status & roadmap',PURPLE,[
 ('現在の実装','Current implementation','年間概算、独立入力、需要前処理、蓄電池需給、条件調整、詳細グラフ、CSV/JSON/PDF、METPV候補分布・実験的自動取得。V0.3.2では入力簡素化、書式、操作マニュアルと検証出力を追加。','Implemented: annual estimates, independent input methods, demand preprocessing, battery energy balance, adjustments, charts, CSV/JSON/PDF, candidate METPV profiles and experimental acquisition. V0.3.2 adds simplified inputs, templates, manual and verification exports.'),
-('検証の状況','Verification status','旧版回帰、合成データと原本のオフライン検証を実施。開発者の初回ライブ取得成功報告あり。今回の新GUI・クラウド受入、別方位の実データ、独立工学検証は要確認。','Regression and offline synthetic/original-file checks are documented separately. Initial live success was reported by the developer. New UI/cloud acceptance, real alternate-orientation data and independent engineering validation remain pending.'),
+('検証の状況','Verification status','旧版回帰、合成データと原本のオフライン検証を実施。開発者の初回ライブ取得成功報告あり。開発者によるGUI・クラウド動作報告あり。更新後の受入確認、別方位の実データ、独立工学検証は引き続き必要。','Regression and offline synthetic/original-file checks are documented separately. Initial live success was reported by the developer. The developer reports that the UI and cloud app run. Acceptance of this documentation/UI patch, real alternate-orientation data and independent engineering validation remain pending.'),
 ('制約','Limitations','設備容量からの年間PV算定、祝日・季節の需要推定、蓄電池劣化・系統充電・高度制御、CHP保守計画、料金・JEPX・事業収支は未実装。気象前処理の単位・時刻・代表年の妥当性は要確認。','No capacity-based annual PV yield, seasonal/holiday demand calibration, battery degradation/grid charging/advanced control, CHP maintenance schedule, tariffs, JEPX or profitability. Weather unit, timestamp and representative-year assumptions require review.'),
 ('今後の計画','Planned work','まず工学検証・ユーザー意見・安定化。その後、高度運転、年間PV算定・過去需要パターン、JEPX・料金計算、シナリオ比較・最適化、会社承認環境での正式運用を検討。','Prioritize engineering validation, feedback and stability. Later: advanced operation, annual PV yield and historical demand patterns, JEPX and tariffs, scenario comparison and optimization, and approved company deployment.')]),
 ('トラブル対応・フィードバック','Troubleshooting & feedback',NAVY,[
@@ -103,7 +103,7 @@ PAGES=[
 
 def make():
     OUT.parent.mkdir(exist_ok=True);pdfmetrics.registerFont(UnicodeCIDFont('HeiseiKakuGo-W5'))
-    W,H=landscape(A4); c=canvas.Canvas(str(OUT),pagesize=(W,H));c.setTitle('SMART SOLAR Supply–Demand Simulation | User Manual V'+V);c.setAuthor('SMART SOLAR EPC | Review edition')
+    W,H=landscape(A4); c=canvas.Canvas(str(OUT),pagesize=(W,H));c.setTitle('Supply–Demand Simulation | User Manual V'+V);c.setAuthor('EPC | Review edition')
     ja='HeiseiKakuGo-W5'; en='Helvetica'; margin=34; gutter=25; col=(W-2*margin-gutter)/2
     source=Image.open(APP/'assets/sms_logo2.webp').convert('RGBA')
     backing=Image.new('RGBA',source.size,'white');backing.alpha_composite(source);logo=ImageReader(backing.convert('RGB'))
@@ -112,18 +112,18 @@ def make():
         p=Paragraph(escape(text),st);_,h=p.wrap(width,500);p.drawOn(c,x,y-h);return y-h
     def header(i,j,e,accent):
         c.setFillColor(HexColor(NAVY));c.rect(0,H-9,W,9,fill=1,stroke=0)
-        c.drawImage(logo,margin,H-50,width=144,height=26.5,mask='auto')
-        c.setFont('Helvetica',9);c.setFillColor(HexColor(GRAY));c.drawRightString(W-margin,H-35,f'USER MANUAL  /  V{V}  /  {DATE}')
+        c.drawImage(logo,margin,H-55,width=132,height=44,mask='auto')
+        c.setFont('Helvetica',9);c.setFillColor(HexColor(GRAY));c.drawRightString(W-margin,H-35,f'USER MANUAL  /  V{V} · DOC REV 1  /  {DATE}')
         c.setFillColor(HexColor(accent));c.roundRect(margin,H-97,W-2*margin,36,7,fill=1,stroke=0)
         c.setFillColor(white);c.setFont(ja,14);c.drawString(margin+12,H-82,f'{i:02d}  {j}');c.setFont('Helvetica-Bold',12);c.drawRightString(W-margin-12,H-82,e)
     def footer(i,total):
         c.setStrokeColor(HexColor('#DCE5F0'));c.line(margin,29,W-margin,29);c.setFillColor(HexColor(GRAY));c.setFont(ja,8);c.drawString(margin,16,'レビュー・意見収集専用  /  Dummy data only');c.setFont('Helvetica',8);c.drawRightString(W-margin,16,f'{i:02d} / {total:02d}')
-    # cover is page 1; manual has 17 pages total.
-    total=len(PAGES)+1
-    c.setFillColor(HexColor(NAVY));c.rect(0,0,W,H,fill=1,stroke=0);c.setFillColor(white);c.roundRect(margin,H-87,220,48,6,fill=1,stroke=0);c.drawImage(logo,margin+10,H-78,width=200,height=37,mask='auto')
+    # Cover, original instructions, and a real results screenshot appendix.
+    total=len(PAGES)+2
+    c.setFillColor(HexColor(NAVY));c.rect(0,0,W,H,fill=1,stroke=0);c.setFillColor(white);c.roundRect(margin,H-120,220,80,6,fill=1,stroke=0);c.drawImage(logo,margin+10,H-113,width=200,height=66.667,mask='auto')
     c.setFillColor(white);c.setFont(ja,32);c.drawString(margin,H-158,'需給シミュレーション');c.setFont('Helvetica-Bold',27);c.drawString(margin,H-199,'Supply–Demand Simulation');c.setFont(ja,21);c.drawString(margin,H-246,'操作マニュアル  /  User Manual')
     c.setFillColor(HexColor('#E9B949'));c.rect(margin,H-274,90,4,fill=1,stroke=0)
-    c.setFont('Helvetica',13);c.setFillColor(white);c.drawString(margin,H-310,f'V{V}  |  INTERNAL REVIEW & FEEDBACK  |  {DATE}')
+    c.setFont('Helvetica',13);c.setFillColor(white);c.drawString(margin,H-310,f'V{V} · DOCUMENT REVISION 1  |  INTERNAL REVIEW  |  {DATE}')
     y=H-349
     para('年間電力量からの概算から時系列データによる詳細試算まで。30分単位の需給・蓄電池運転を検討します。',ja,13,col,'#E8EFFA',20,margin,y)
     para('From annual-energy estimates to detailed time-series analysis. Evaluate 30-minute energy balance and battery operation.',en,13,col,'#E8EFFA',20,margin+col+gutter,y)
@@ -156,10 +156,67 @@ def make():
                 bw=(W-2*margin-24)/len(stages)
                 for n,(sj,se) in enumerate(stages):
                     x=margin+12+n*bw;c.setFillColor(HexColor(accent));c.roundRect(x,y0+6,bw-12,31,4,fill=1,stroke=0);c.setFillColor(white);c.setFont(ja,10);c.drawCentredString(x+(bw-12)/2,y0+23,sj);c.setFont('Helvetica',9);c.drawCentredString(x+(bw-12)/2,y0+12,se)
-        if i==total:
+        if i==total-1:
             for label,url in [('NEDO Solar Radiation Database','https://www.nedo.go.jp/seika_hyoka/ZZFF_100041.html'),('METPV-20','https://domessolar.infop.nedo.go.jp/appww/metpv.html'),('JEPX','https://www.jepx.jp/')]:
                 c.setFont('Helvetica',9);c.setFillColor(HexColor(NAVY));c.drawString(margin,y,label+'  |  '+url);c.linkURL(url,(margin,y-2,W-margin,y+10));y-=13
         if y<39:raise RuntimeError(f'Page {i} overflow: {y}')
         footer(i,total);c.showPage()
+    header(total,'試算結果の画面例','Actual results screen',NAVY)
+    screenshot=ROOT/'02_Development/manual_assets/results_dashboard.png'
+    c.setFillColor(HexColor(GRAY));c.setFont(ja,9);c.drawString(margin,H-112,'実際の画面キャプチャ（抜粋） / Actual user-supplied screenshot (cropped)')
+    sw=W-2*margin; sh=sw*567/1440
+    c.drawImage(str(screenshot),margin,H-122-sh,width=sw,height=sh)
+    top=H-134-sh
+    para('需要・発電・買電・売電の年間値を確認。使用可能容量371.52 kWh、非系統供給率39.3%はこの画面例の値です。条件を変更すると結果も変化します。左側の条件調整で再計算し、検証・出力へ進みます。',ja,11,col,INK,15,margin,top)
+    para('Check annual demand, generation, grid imports and exports. Usable capacity of 371.52 kWh and 39.3% non-grid supply are specific to this screenshot. Adjust conditions in the sidebar, recalculate, then review validation and export results.',en,10.5,col,INK,14.5,margin+col+gutter,top)
+    footer(total,total);c.showPage()
     c.save();print(OUT)
-if __name__=='__main__':make()
+
+
+def quick_start():
+    """One-page flowchart, same logo and terminology as the full manual."""
+    pdfmetrics.registerFont(UnicodeCIDFont('HeiseiKakuGo-W5'))
+    ja='HeiseiKakuGo-W5'; W,H=landscape(A4); m=34; gap=27
+    out=APP/'manuals/Quick_Start_Guide.pdf'
+    c=canvas.Canvas(str(out),pagesize=(W,H));c.setTitle('Supply–Demand Simulation | Quick Start V'+V)
+    im=Image.open(APP/'assets/sms_logo2.webp').convert('RGB')
+    c.setFillColor(HexColor(NAVY));c.rect(0,H-9,W,9,fill=1,stroke=0)
+    c.drawImage(ImageReader(im),m,H-82,width=162,height=54)
+    c.setFillColor(HexColor(NAVY));c.setFont(ja,22);c.drawString(m+182,H-44,'需給シミュレーション クイックスタート')
+    c.setFont('Helvetica-Bold',17);c.drawString(m+182,H-67,'Supply–Demand Simulation | Quick Start')
+    c.setFont('Helvetica',9);c.drawRightString(W-m,H-84,f'V{V} · DOC REV 1 · {DATE}')
+    def para(t,f,size,leading,x,y,w,color=INK):
+        p=Paragraph(escape(t),ParagraphStyle('q',fontName=f,fontSize=size,leading=leading,textColor=HexColor(color),wordWrap='CJK' if f==ja else None));_,h=p.wrap(w,500);p.drawOn(c,x,y-h);return y-h
+    def card(x,y,w,h,n,j,e,jt,et,accent):
+        c.setFillColor(HexColor('#F4F7FB'));c.setStrokeColor(HexColor('#DCE5F0'));c.roundRect(x,y,w,h,8,fill=1,stroke=1)
+        c.setFillColor(HexColor(accent));c.roundRect(x+10,y+h-33,26,23,5,fill=1,stroke=0);c.setFillColor(white);c.setFont('Helvetica-Bold',12);c.drawCentredString(x+23,y+h-25,str(n))
+        c.setFillColor(HexColor(accent));c.setFont(ja,13);c.drawString(x+43,y+h-25,j)
+        c.setFont('Helvetica-Bold',10.7);c.drawString(x+12,y+h-46,e)
+        y1=para(jt,ja,10.5,13.5,x+12,y+h-56,w-24)
+        y2=para(et,'Helvetica',10.0,12.5,x+12,y1-5,w-24)
+        if y2<y+7:raise RuntimeError(f'Quick start overflow {n}: {y2}')
+    def arrow(x,y,dx,dy):
+        c.setStrokeColor(HexColor(NAVY));c.setFillColor(HexColor(NAVY));c.setLineWidth(1.7);c.line(x,y,x+dx,y+dy)
+        ex,ey=x+dx,y+dy; import math
+        angle=math.atan2(dy,dx); p=c.beginPath();p.moveTo(ex,ey);p.lineTo(ex-7*math.cos(angle-.45),ey-7*math.sin(angle-.45));p.lineTo(ex-7*math.cos(angle+.45),ey-7*math.sin(angle+.45));p.close();c.drawPath(p,fill=1,stroke=0)
+    # Snake-shaped path: 1 → 2 → 3 ↓ 4 → 5 → 6 (right to left).
+    bw=(W-2*m-2*gap)/3; bh=142; topy=H-253; boty=topy-bh-28
+    xs=[m+i*(bw+gap) for i in range(3)]
+    cards=[(1,'ホーム・案件情報','Home & project','試算開始。対象年、ダミー案件名、施設を入力。','Start simulation. Set the year, dummy project name and facility.',NAVY),(2,'発電・需要データ','PV / demand / CHP','年間値・分布・時系列データを個別に選択。CHP不要なら「なし」。','Choose annual, profile or interval data independently. Disable CHP if unused.',GOLD),(3,'蓄電池条件','Battery settings','容量、PCS、SOC範囲、容量補正、効率を設定。','Set capacity, PCS, SOC range, correction and efficiencies.',GREEN),(4,'入力確認・計算','Preview & run','入力値と年間合計を確認し、計算実行。','Review input values and annual totals, then run the simulation.',PURPLE),(5,'結果・条件調整','Results & adjustment','買電・売電・蓄電池効果を確認。左側で条件変更・再計算。','Review imports, exports and battery effects. Adjust and recalculate in the sidebar.',NAVY),(6,'検証・出力','Validate & export','数値整合性を確認。CSV・JSON・PDFを出力。','Check numerical consistency. Export CSV, JSON and PDF.',TEAL)]
+    for idx,entry in enumerate(cards):
+        x=xs[idx] if idx<3 else xs[5-idx]; y=topy if idx<3 else boty;card(x,y,bw,bh,*entry)
+    for idx in (0,1):arrow(xs[idx]+bw+4,topy+bh/2,gap-8,0)
+    arrow(xs[2]+bw/2,topy-4,0,-20)
+    for idx in (2,1):arrow(xs[idx]-4,boty+bh/2,-gap+8,0)
+    c.setFillColor(HexColor('#FFF5DA'));c.roundRect(m,50,W-2*m,89,7,fill=1,stroke=0)
+    half=(W-2*m-30)/2
+    para('注意：レビュー専用・ダミーデータのみ',ja,11.5,15,m+10,130,half,NAVY)
+    para('個人GitHub・外部クラウド試験運用。顧客・機密データは入力しないでください。JEPX・料金計算は未実装です。',ja,10.5,14,m+10,110,half)
+    para('CAUTION: Review only — dummy data only','Helvetica-Bold',11,14,m+20+half,130,half,NAVY)
+    para('Personal GitHub / external cloud trial. Never enter customer or confidential data. JEPX and tariffs are not implemented.','Helvetica',10.5,13.5,m+20+half,110,half)
+    c.setFillColor(HexColor(GRAY));c.setFont('Helvetica',9);c.drawString(m,32,'Feedback: pkhatiwada@smartsolar.co.jp  |  Include written comments and redacted screenshots.')
+    c.drawRightString(W-m,17,'1 / 1');c.save();print(out)
+
+if __name__=='__main__':
+    make()
+    quick_start()

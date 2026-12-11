@@ -48,6 +48,30 @@ CSS='''<style>
 .ss-compare {background:white;border:1px solid #DCE5F0;border-radius:12px;padding:16px;margin-bottom:10px;}
 .ss-bar-row {display:grid;grid-template-columns:6.5rem minmax(30px,1fr) minmax(92px,auto);gap:10px;align-items:center;margin:6px 0;font-size:.91rem;color:#43566E;}
 .ss-bar-track {height:14px;background:#EDF1F6;border-radius:8px;overflow:hidden;}.ss-bar-fill {height:100%;border-radius:8px;}
+
+/* Keep light sidebar widgets readable against the navy sidebar.
+   The earlier broad paragraph rule also colored labels inside light buttons/alerts. */
+[data-testid="stSidebar"] [data-testid="stButton"] button,
+[data-testid="stSidebar"] [data-testid="stDownloadButton"] button {
+    background:#E7EFF8 !important; color:#14243B !important; border:1px solid #A9BDD5 !important;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] button p,
+[data-testid="stSidebar"] [data-testid="stDownloadButton"] button p,
+[data-testid="stSidebar"] [data-testid="stButton"] button span,
+[data-testid="stSidebar"] [data-testid="stDownloadButton"] button span {color:#14243B !important;}
+[data-testid="stSidebar"] button[data-testid*="primary"],
+[data-testid="stSidebar"] button[kind="primary"] {background:#304675 !important;color:#FFFFFF !important;border-color:#8AA8E1 !important;}
+[data-testid="stSidebar"] button[data-testid*="primary"] p,
+[data-testid="stSidebar"] button[data-testid*="primary"] span,
+[data-testid="stSidebar"] button[kind="primary"] p,
+[data-testid="stSidebar"] button[kind="primary"] span {color:#FFFFFF !important;}
+[data-testid="stSidebar"] [data-testid="stButton"] button:hover,
+[data-testid="stSidebar"] [data-testid="stDownloadButton"] button:hover {outline:2px solid #8AA8E1;outline-offset:1px;}
+[data-testid="stSidebar"] [data-testid="stAlert"] p,
+[data-testid="stSidebar"] [data-testid="stAlert"] span,
+[data-testid="stSidebar"] [data-testid="stAlert"] div {color:#14243B !important;}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {color:#C4D1E3;}
+[data-testid="stSidebar"] a {color:#A9C7F1 !important;}
 </style>''' 
 
 def brand(st):
@@ -55,10 +79,10 @@ def brand(st):
     with st.sidebar:
         logo=Path(__file__).resolve().parent/'assets'/'sms_logo2.webp'
         if logo.exists():
-            # White logo backing keeps the corporate navy lettering readable.
+            # White backing preserves contrast for the application logo.
             import base64
             data=base64.b64encode(logo.read_bytes()).decode('ascii')
-            st.markdown(f'<div style="background:white;padding:12px;border-radius:8px"><img alt="SMART SOLAR" src="data:image/webp;base64,{data}" style="width:100%;display:block"></div>',unsafe_allow_html=True)
+            st.markdown(f'<div style="background:white;padding:12px;border-radius:8px"><img alt="Supply–Demand Simulation" src="data:image/webp;base64,{data}" style="width:100%;display:block"></div>',unsafe_allow_html=True)
         else: st.markdown('**SMART SOLAR**')
         st.markdown('### 需給シミュレーション')
         st.caption('Supply–Demand Simulation')

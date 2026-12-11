@@ -39,10 +39,13 @@ def welcome_page(st,goto,manual_bytes):
         st.markdown('**Supported data**')
         st.write('Annual energy, regional METPV, automatic METPV-20 (authorized trial only) and original file imports, irradiation and normalized profiles, assumed facility demand, 30-minute energy, hourly PV, and raw demand. Availability depends on configuration.')
         st.info('JEPX, tariffs and financial analysis are future work.')
-    a,b=st.columns(2)
+    a,b,c=st.columns(3)
     if a.button('試算を開始する【Start simulation】',type='primary',use_container_width=True):goto('input')
-    if manual_bytes:b.download_button('操作マニュアル【User manual PDF】',manual_bytes,f'SmartSolar_User_Manual_V{VERSION}.pdf','application/pdf',use_container_width=True)
-    else:b.caption('マニュアル未配置 / Manual not installed.')
+    quick=ROOT/'manuals/Quick_Start_Guide.pdf'
+    if quick.is_file():b.download_button('クイックスタート【Quick Start PDF】',quick.read_bytes(),f'Quick_Start_Guide_V{VERSION}.pdf','application/pdf',use_container_width=True)
+    else:b.caption('簡易ガイド未配置 / Quick Start PDF not installed.')
+    if manual_bytes:c.download_button('操作マニュアル【User manual PDF】',manual_bytes,f'SmartSolar_User_Manual_V{VERSION}.pdf','application/pdf',use_container_width=True)
+    else:c.caption('マニュアル未配置 / Manual not installed.')
     with st.expander('はじめての方へ【Quick Start】'):
         a,b=st.columns(2)
         a.markdown('1. 案件情報・対象年を設定。\n2. PV・需要・CHPのデータを選択。\n3. 蓄電池条件を入力。\n4. 入力確認・計算実行。\n5. 結果・条件調整を確認。\n6. CSV・PDFを出力。')
