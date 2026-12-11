@@ -548,3 +548,7 @@ This is the current implementation/acceptance overlay; prior sections above are 
 | V1.0 | Formally reviewed and approved engineering tool |
 
 Version sequence after V0.3 remains provisional. GPS scales user-defined annual PV; it does not estimate absolute annual yield. See `V0.3.1_GPS_GUIDE.md` and `04_Verification/V0.3.1_TEST_RESULTS.md` for release gates. No live request performed. The V0.3.1 developer package supersedes the earlier package for the pending single migration; previous V0.3a.1 should be tagged and preserved.
+
+
+## V0.3.2 review refinement (2026-12-11)
+V0.3.1 developer reports local launch, selected-period optimization and first successful METPV live acquisition. V0.3.2 adds bilingual review UX, templates, reproducible preprocessing exports, manual and deployment safeguards. Await local/cloud acceptance, access approvals and engineering validation. Freeze major features and prioritize independent calculation verification/user feedback before V0.4–V0.8 roadmap (JEPX remains planned).

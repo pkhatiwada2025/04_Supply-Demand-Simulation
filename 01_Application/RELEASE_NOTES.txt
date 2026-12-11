@@ -1,9 +1,18 @@
-SMART SOLAR Supply–Demand Simulation V0.3.1 — Internal Review
-社内レビュー版 / Preliminary engineering review only.
+SMART SOLAR Supply–Demand Simulation V0.3.2 — 2026-12-11
+Internal review & feedback only / 社内レビュー・意見収集専用
+External cloud trial: dummy data only. Not a formally approved company system.
 
-New: independent PV/demand/CHP adapters, facility profiles, raw demand CSV/XLSX, METPV pair candidate processing, regional profile loader, persistent quick adjustment, full-period plots, A4 landscape PDF.
-The physical dispatch engine is unchanged. No tariff model, JEPX, full site-specific annual PV yield model, actual historical reference library or legacy workbook output. Raw demand leap-year matrix processing is not supported (no automatic deletion). Standardized actual leap-year data is supported.
-NEDO-derived candidate CSV files and raw NEDO data are intentionally excluded from the default user distribution pending permissions. The developer can build a separate approved package only after documented authorization. Candidate engineering assumptions still require validation.
-Browser/Windows launcher verification is required before company distribution. Python 3.13 recommended; initial dependency installation needs company-approved access. No remote server; binds loopback only.
-
-V0.3.1: GPS-based METPV-20 normalized profile acquisition is implemented experimentally; live access is disabled by default and locked off in review builds. No live test or access approval is claimed. The user supplies annual PV kWh. Only after documented authorization may the developer enable a local test; no repeated downloads on simulation.
+New: bilingual Home and Quick Start, independent input workflow, bilingual data labels,
+conditional METPV coordinates, normal CHP-off default, Excel/CSV templates, on-demand
+METPV verification exports (permission-dependent), result duration and benefit indicators,
+feedback email, confirmed session clear, version-matched bilingual manual.
+The physical dispatch engine, demand preprocessing and legacy import are unchanged.
+Detailed graphs retain the developer's selected-period optimization; full year is optional.
+Live acquisition is disabled by default. Authorized trial deployment can configure it;
+the offline review ZIP explicitly denies live acquisition. Raw/derived source exports
+and regional candidate distribution require separate authorization.
+Do not upload customer or confidential data, even when app access is private.
+No JEPX, tariffs, financial modeling, formal engineering approval, or capacity-based annual PV yield.
+Raw demand leap-year matrix remains unsupported; standardized 30-minute leap-year energy works.
+Streamlit/Windows and cloud acceptance must be verified by the developer before inviting reviewers.
+See 01_Application/manuals/SmartSolar_User_Manual.pdf or manuals/SmartSolar_User_Manual.pdf in the offline ZIP.

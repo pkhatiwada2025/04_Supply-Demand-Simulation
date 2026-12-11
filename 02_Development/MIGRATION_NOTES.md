@@ -55,3 +55,7 @@ P0: run local prototype, demonstrate import, review capacity basis and metrics. 
 - Separately supplied Makubetsu PVsyst workbook is a monthly/annual summary, not an hourly export. Excel sum 107.27 MWh, PDF annual 107.29 MWh (20 kWh difference, likely rounding of displayed monthly values). Existing CASE4 uses 107.27 MWh. Need original hourly E_Grid export to validate direct import and confirm chosen generation target.
 - Formula inventory is broad but not a full dependency graph or audited tariff migration. VBA source read-only extraction not checked against compiled p-code; no macros executed. Earlier requirements specification battery status obsolete; keep historical file unchanged.
 - No new production approval implied. The existing corrected outputs should be preserved as regression fixtures.
+
+
+## V0.3.2 overlay
+Use the exact repository-relative paths in the overlay manifest. No new source layout migration, no source deletions required. Backup before applying and keep `.git` and `.venv`. Repository hygiene is separate: untrack restricted audit/VBA, personal/reference and unapproved weather files only after local backup; previous history may still expose material.

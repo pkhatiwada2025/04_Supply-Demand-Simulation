@@ -7,6 +7,13 @@ textColor = "#14243B"
 font = "sans serif"
 
 [server]
-runOnSave = true
+runOnSave = false
 maxUploadSize = 20
 address = "127.0.0.1"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false
+
+[browser]
+gatherUsageStats = false

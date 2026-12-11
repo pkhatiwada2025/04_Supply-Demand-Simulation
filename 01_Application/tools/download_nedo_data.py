@@ -25,7 +25,7 @@ class Station:
 
 def fetch(url):
     if not live_enabled(): raise PermissionError("自動取得無効 / Live NEDO acquisition disabled")
-    with urlopen(Request(url, headers={'User-Agent':'METPV-profile-tool/0.1'}), timeout=60) as response:
+    with urlopen(Request(url, headers={'User-Agent':'METPV-profile-tool/0.1'}), timeout=30) as response:
         data = response.read(5_000_001)
     if len(data)>5_000_000: raise ValueError('Response too large')
     return data
@@ -65,7 +65,7 @@ def download_pair(station, inclination=30, azimuth=0, *, fetcher=fetch):
         if len(data.splitlines())!=n or not data.startswith(station.id.encode()+b','): raise ValueError('Unexpected NEDO annual CSV response')
     return h,r
 
-def generate_location_profile(latitude, longitude, inclination=30, azimuth=0, *, method='B', year=2021, stations=None, station_id=None, max_distance_km=100, fetcher=fetch):
+def generate_location_profile(latitude, longitude, inclination=30, azimuth=0, *, method='B', year=2021, stations=None, station_id=None, max_distance_km=100, fetcher=fetch, capture=None):
     if not (-90<=latitude<=90 and -180<=longitude<=180): raise ValueError('Invalid GPS coordinates')
     if type(inclination) is not int or not 0<=inclination<=90: raise ValueError('Inclination must be integer 0–90')
     if type(azimuth) is not int or not 0<=azimuth<360: raise ValueError('NEDO azimuth must be integer 0–359')
@@ -82,6 +82,7 @@ def generate_location_profile(latitude, longitude, inclination=30, azimuth=0, *,
     a,b,factors=build_profiles(poa,temp)
     rows=[dict(zip(('month','day','hour','minute','pv_weight'),row)) for row in profile_rows(a if method=='A' else b,year)]
     report=dict(station=asdict(s),distance_km=d,inclination=inclination,azimuth=azimuth,method=method,year=year,representative_year='average',rows=len(rows),weight_sum=math.fsum(x['pv_weight'] for x in rows),poa_kwh_m2=math.fsum(poa),monthly_factors=factors,source_sha256={'weather':hashlib.sha256(h).hexdigest(),'tilted':hashlib.sha256(r).hexdigest()},source_station_name=name)
+    if capture is not None:capture(h,r,poa,ghi,temp,factors)
     return rows,report
 
 def main():

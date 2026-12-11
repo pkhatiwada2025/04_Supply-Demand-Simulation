@@ -126,7 +126,12 @@ class GPS(unittest.TestCase):
                 self.assertFalse(json.loads(z.read('REVIEW_BUILD.json'))['live_nedo_enabled']);self.assertFalse(any(n.startswith('data/pv_profiles/') and n.endswith('.csv') for n in names));self.assertFalse(any('Personal' in n or 'Verification' in n or 'raw_data' in n for n in names))
                 self.assertFalse(json.loads(z.read('PACKAGE_MANIFEST.json'))['live_nedo_enabled'])
             # Approval option only includes allowed regional files, still disables live acquisition.
-            with ZipFile(b.build(Path(d)/'approved_test.zip',True)) as z:
-                self.assertEqual(sum(n.startswith('data/pv_profiles/') and n.endswith('.csv') for n in z.namelist()),10);self.assertFalse(json.loads(z.read('REVIEW_BUILD.json'))['live_nedo_enabled'])
+            approved_files=[ROOT/'data/pv_profiles'/f'{r}.csv' for r in b.REGIONS]+[ROOT/'data/pv_profiles/profile_metadata.json']
+            if all(p.is_file() for p in approved_files):
+                with ZipFile(b.build(Path(d)/'approved_test.zip',True)) as z:
+                    self.assertEqual(sum(n.startswith('data/pv_profiles/') and n.endswith('.csv') for n in z.namelist()),10);self.assertFalse(json.loads(z.read('REVIEW_BUILD.json'))['live_nedo_enabled'])
+            else:
+                # A sanitized cloud checkout must fail closed when approved profiles are absent.
+                with self.assertRaises(FileNotFoundError):b.build(Path(d)/'approved_test.zip',True)
 
 if __name__=='__main__':unittest.main()

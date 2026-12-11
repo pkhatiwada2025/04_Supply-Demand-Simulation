@@ -61,7 +61,7 @@ def brand(st):
             st.markdown(f'<div style="background:white;padding:12px;border-radius:8px"><img alt="SMART SOLAR" src="data:image/webp;base64,{data}" style="width:100%;display:block"></div>',unsafe_allow_html=True)
         else: st.markdown('**SMART SOLAR**')
         st.markdown('### 需給シミュレーション')
-        st.caption('Supply–Demand Simulation · V0.3.1')
+        st.caption('Supply–Demand Simulation')
 
 def finish(fig,y,axis_type=None,height=370):
     fig.update_layout(template='plotly_white',height=height,margin=dict(l=30,r=30,t=20,b=70),legend=dict(orientation='h',y=-.20,x=0,font=dict(size=11)),hovermode='x unified',paper_bgcolor='white',plot_bgcolor='white',font=dict(color='#14243B'),barmode='stack')
@@ -153,11 +153,13 @@ def comparison_html(rows):
 
 # V0.3 color hierarchy and continuous view controls.
 SECTION_COLORS['demand']=('#B65B26','#FFF0DF')
+SECTION_COLORS['review']=('#62518D','#F0ECF8')
+SECTION_COLORS['method']=('#304675','#E8EFFA')
 CSS=CSS.replace('</style>','''
 .ss-section {background:var(--accent);color:white;border-left:0;}
 .ss-section small,.ss-section-note {color:white!important;}
 .ss-subheading {border-radius:5px;padding:6px 10px;font-size:.91rem;font-weight:650;margin:6px 0;background:var(--tint);color:var(--accent);}
-[data-testid="stSidebar"] {min-width:305px;}
+[data-testid="stSidebar"] {min-width:280px;}
 [data-testid="stSidebar"] [data-testid="stNumberInput"] input {font-size:1rem;}
 [data-testid="stSidebar"] [data-testid="stRadio"] label {padding:.42rem .6rem;}
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] {overflow-y:auto;}

@@ -1,9 +1,9 @@
 """Session-local NEDO GPS acquisition. No calls to the network during simulation.
 The only live entry point is an explicit fetch action, gated by developer configuration.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from copy import deepcopy
-import hashlib, json, math
+import hashlib, json, math, time
 from urllib.error import HTTPError, URLError
 import pandas as pd
 from profiles import annual_index, scale_weights
@@ -33,6 +33,7 @@ class GPSProfile:
     token: str
     frame: pd.DataFrame
     report: dict
+    verification: dict | None = None
 
 
 def validated_profile(key, rows, report):
@@ -59,6 +60,7 @@ class GPSSession:
     def __init__(self):
         self.catalog=None
         self.active=None
+        self.last_attempt=None
 
     def acquire(self,s,*,fetcher=None):
         # fetcher injection is exclusively for offline verification; UI never supplies it.
@@ -66,11 +68,19 @@ class GPSSession:
             raise PermissionError('自動取得は無効です / Live acquisition is disabled.')
         key=request_key(s)
         if self.active is not None and self.active.key==key:return self.active
+        if fetcher is None:
+            now=time.monotonic()
+            if getattr(self,'last_attempt',None) is not None and now-self.last_attempt<10:
+                raise ValueError("連続取得を制限中 / Wait 10 seconds between new acquisition attempts.")
+            self.last_attempt=now
         self.active=None
         fetcher=nedo.fetch if fetcher is None else fetcher
         if self.catalog is None:self.catalog=nedo.parse_stations(fetcher(nedo.BASE+'data/amedas_point.txt'))
-        rows,report=nedo.generate_location_profile(*key[:4],method=METHOD,year=REFERENCE_YEAR,stations=self.catalog,max_distance_km=MAX_DISTANCE_KM,fetcher=fetcher)
-        self.active=validated_profile(key,rows,report)
+        from metpv_exports import capture_data
+        verification={}
+        def capture(*args):verification.update(capture_data(*args))
+        rows,report=nedo.generate_location_profile(*key[:4],method=METHOD,year=REFERENCE_YEAR,stations=self.catalog,max_distance_km=MAX_DISTANCE_KM,fetcher=fetcher,capture=capture)
+        self.active=replace(validated_profile(key,rows,report),verification=verification)
         return self.active
 
     def clear_profile(self):

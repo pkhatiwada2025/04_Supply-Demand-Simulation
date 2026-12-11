@@ -28,7 +28,8 @@ def get_file(files,key):
 def read_table(file):
     name,raw=file
     if name.lower().endswith('.xlsx'):
-        return pd.read_excel(BytesIO(raw),engine='openpyxl')
+        with pd.ExcelFile(BytesIO(raw),engine='openpyxl') as book:
+            return book.parse('Input_Data' if 'Input_Data' in book.sheet_names else book.sheet_names[0])
     if not name.lower().endswith('.csv'):raise ValueError('CSV または XLSX / Use CSV or XLSX.')
     try:return pd.read_csv(BytesIO(raw),encoding='utf-8-sig')
     except UnicodeDecodeError:return pd.read_csv(BytesIO(raw),encoding='cp932')
@@ -134,7 +135,7 @@ def independent_profile(k,method,s,idx,files,cache=None,gps_profile=None):
         return scale_weights(total,w),f'アップロード分布 / uploaded {col} · '+(unit if method=='irradiation' else 'dimensionless')+' · scaled',{'file_sha256':key[2]}
     hourly=method=='hourly'; unit=s.get(k+'_unit','kWh')
     v=actual_on_year(x,idx,k+'_kwh' if unit=='kWh' else k+'_kw',unit,hourly,s['allow_remap'])
-    return v,f'実データ / uploaded {k} · {unit} · '+('hourly equal split / 均等分割' if hourly else '30 min'),{'file_sha256':key[2],'allow_calendar_remap':s['allow_remap'],'source_timestamp_start':str(x.timestamp.iloc[0]) if 'timestamp' in x else 'yearless'}
+    return v,f'入力電力量（実績・モデル等） / uploaded energy {k} · {unit} · '+('hourly equal split / 均等分割' if hourly else '30 min'),{'file_sha256':key[2],'allow_calendar_remap':s['allow_remap'],'source_timestamp_start':str(x.timestamp.iloc[0]) if 'timestamp' in x else 'yearless'}
 
 def input_template(k,method,year,unit='kWh'):
     idx=annual_index(year)

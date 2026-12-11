@@ -84,3 +84,7 @@ This guide is based on the observed folder structure and reported successful sta
 
 ## Current V0.3.1 layout (supersedes earlier root-level commands)
 Install from `01_Application\requirements.txt`, run `04_Verification\run_tests.py`, launch root `START_SIMULATION.bat`. GPS adds no external dependency. For authorized developer-only live tests, use `V0.3.1_GPS_GUIDE.md`; default disabled. Windows dependencies and browser acceptance remain to be checked. Never put the opt-in flag in persistent config, shared files or a user distribution.
+
+
+## V0.3.2
+No additional Python dependencies. Local START_SIMULATION.bat uses local development mode. Cloud launches 01_Application/app.py from the repository root; leave server address unrestricted there, keep local app loopback configuration. Set permission flags through approved Streamlit Secrets, never Git. See V0.3.2_UPDATE_GUIDE.md for deployment and private access.

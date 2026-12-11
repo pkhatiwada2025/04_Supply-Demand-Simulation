@@ -1,7 +1,8 @@
-"""SMART SOLAR V0.3.1 — guided input, explicit runs, snapshot-based results."""
+"""SMART SOLAR V0.3.2 — guided input, explicit runs, snapshot-based results."""
 from copy import deepcopy
 import json
 import hashlib
+from time import perf_counter
 from zipfile import BadZipFile
 import pandas as pd
 import streamlit as st
@@ -19,16 +20,20 @@ from profiles import annual_index, scale_weights
 from io import BytesIO
 from openpyxl import load_workbook
 from ui import subheading, time_navigation
+from review_config import user_defaults, developer_tools, visible_methods, enforce_visible, export_allowed, ISSUE_DATE, SECURITY_JA, SECURITY_EN
+from review_ui import security_notice, feedback, welcome_page, filename
+from template_exports import csv_template, excel_template
+from metpv_exports import verification_files, zip_files
 from reporting import average_profile, power_frame, ENERGY
 from report_view import report_sections
 from labels import L, ALLOC, CHP
 from ui import brand, operation_chart, supply_chart, soc_chart, finish, COLORS, section, battery_diagram, supply_donut, comparison_html
 
-st.set_page_config(page_title='需給シミュレーション | SMART SOLAR', layout='wide', initial_sidebar_state='expanded')
+st.set_page_config(page_title='需給シミュレーション | SMART SOLAR', page_icon=str(ROOT/'assets/sms_logo2.webp'), layout='wide', initial_sidebar_state='expanded')
 brand(st)
 ss=st.session_state
 if 'draft' not in ss:
-    ss.draft=deepcopy(DEFAULTS)
+    ss.draft=user_defaults()
     ss.uploads={}
     ss.result=None
     ss.preview=None
@@ -38,12 +43,20 @@ ss.setdefault('gps_session',GPSSession())
 ss.setdefault('gps_error',None)
 ss.setdefault('prepared_cache',None)
 ss.setdefault('auto_calc',True)
+ss.setdefault('template_cache',{})
+ss.setdefault('csv_template_cache',{})
+ss.setdefault('verification_cache',None)
+ss.setdefault('export_cache',None)
+ss.setdefault('run_duration',None)
 ss.setdefault('view',{'month_from':1,'month_to':12,'day':None,'days':10})
 # New optional metadata fields are added without overwriting an existing session.
 for name,value in DEFAULTS.items():
     ss.draft.setdefault(name,deepcopy(value))
 s=ss.draft
-PAGES={'input':'01  案件・入力条件 / Inputs','results':'02  試算結果 / Results','data':'03  詳細データ・検証 / Validation','export':'04  レポート出力 / Reports'}
+if enforce_visible(s):
+    ss.mode_reset=True
+    ss.preview=None;ss.prepared_cache=None;ss.result=None;ss.pdf_export=None;ss.verification_cache=None;ss.export_cache=None;ss.gps_session.clear_profile();s['gps_profile_id']=''
+PAGES={'home':'01  ホーム / Home','input':'02  案件・入力条件 / Inputs','results':'03  試算結果 / Results','data':'04  詳細データ・検証 / Validation','export':'05  レポート出力 / Reports'}
 if 'go_to' in ss:
     ss.nav=ss.pop('go_to')
 
@@ -71,7 +84,11 @@ def change_field(name,key):
         s['gps_profile_id']='';ss.preview=None;ss.prepared_cache=None;ss.gps_error=None
     if name=='preset':
         s.update(PRESETS[s[name]][1])
+        if s[name]=='custom':
+            if enforce_visible(s):ss.mode_reset=True
         if s[name] in ('basic','regional','gps') and s['facility'] in PATTERNS:s['demand']='facility'
+    if name in ('pv','demand','chp'):
+        ss.preview=None;ss.prepared_cache=None
     if name=='facility' and s['demand'] in ('daytime','constant','facility'):
         s['demand']='facility' if s['facility'] in PATTERNS else ('daytime' if s['demand']=='facility' else s['demand'])
 
@@ -128,7 +145,8 @@ def file_field(key,label,types=('csv','xlsx')):
     widget_key=f'ind_upload_{key}_{epoch}'
     def on_upload_change():
         if ss.get(widget_key) is None and key in ss.uploads:
-            ss.uploads.pop(key,None);ss.source_cache.clear();ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.pdf_export=None
+            ss.uploads.pop(key,None);ss.source_cache.clear();ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.pdf_export=None;ss.export_cache=None;ss.verification_cache=None
+    st.caption('⚠️ ダミーデータ専用 / Dummy data only; do not upload customer or confidential files.')
     f=st.file_uploader(label,type=list(types),key=widget_key,on_change=on_upload_change)
     if f is not None:
         raw=f.getvalue()
@@ -140,8 +158,29 @@ def file_field(key,label,types=('csv','xlsx')):
     if key in ss.uploads:
         st.caption('選択中 / Selected: '+ss.uploads[key][0])
         if st.button('解除 / Clear',key='clear_ind_'+key):
-            ss.uploads.pop(key,None);ss.source_cache.clear();ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.pdf_export=None
+            ss.uploads.pop(key,None);ss.source_cache.clear();ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.pdf_export=None;ss.export_cache=None;ss.verification_cache=None
             ss['upload_epoch_'+key]=epoch+1;st.rerun()
+
+
+def template_downloads(k,method,unit):
+    key=(k,method,s['year'],unit)
+    try:
+        if k not in ss.csv_template_cache or ss.csv_template_cache[k][0]!=key:
+            ss.csv_template_cache[k]=(key,csv_template(*key))
+        data=ss.csv_template_cache[k][1]
+    except ValueError as exc:
+        st.warning(str(exc));return
+    base=f'{k}_{method}_{s["year"]}'
+    a,b=st.columns(2)
+    a.download_button('CSV書式【CSV template】',data,base+'.csv','text/csv',key='csv_tpl_'+k)
+    if b.button('Excel書式を準備【Prepare XLSX】',key='xlsx_prepare_'+k):
+        try:
+            with st.spinner('Excel書式を作成中 / Preparing template…'):
+                ss.template_cache[k]=(key,excel_template(*key))
+        except ERRORS as exc:st.error(safe_error(exc))
+    if k in ss.template_cache and ss.template_cache[k][0]==key:
+        b.download_button('Excel書式【Download XLSX】',ss.template_cache[k][1],base+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='xlsx_tpl_'+k)
+    st.caption('書式を取得→空欄を入力→アップロード / Download template, fill all blanks, then upload.')
 
 
 def source_upload(k):
@@ -152,13 +191,13 @@ def source_upload(k):
         file_field('nedo_tilted','傾斜面日射 rm…year_d000s30.csv【Tilted irradiation】',('csv',))
         return
     if method=='raw':
-        st.download_button('標準需要入力書式【Blank template】',(ROOT/'templates/demand_input_template.csv').read_bytes(),'demand_input_template.csv','text/csv',key='raw_template')
         field('demand_unit','入力単位【Input unit】','selectbox',options=['kWh','kW'],help='kWh/30分 または30分平均kW（×0.5） / Interval energy or average power.')
+        template_downloads(k,method,s['demand_unit'])
         file_field(k,'需要生データ【Raw demand file】')
         if k in ss.uploads and ss.uploads[k][0].lower().endswith('.xlsx'):
             try:
                 wb=load_workbook(BytesIO(ss.uploads[k][1]),read_only=True,data_only=True); names=wb.sheetnames;wb.close()
-                if s['demand_sheet'] not in names:s['demand_sheet']=names[0] if len(names)==1 else ''
+                if s['demand_sheet'] not in names:s['demand_sheet']='Input_Data' if 'Input_Data' in names else (names[0] if len(names)==1 else '')
                 field('demand_sheet','ワークシート【Worksheet】','selectbox',options=['']+names,format_func=lambda v:v or '選択してください / Select sheet')
             except ERRORS as exc:st.error(safe_error(exc))
         field('demand_headerless','ヘッダーなし（先頭列日付＋48値）【Headerless】','checkbox')
@@ -168,7 +207,7 @@ def source_upload(k):
     if method=='irradiation':field('irradiation_unit','日射単位【Irradiation unit】','selectbox',options=['kWh/m²','W/m²'])
     if method not in ('weights','irradiation') and not (method=='normalized' and k=='demand'):
         field(k+'_unit','入力単位【Input unit】','selectbox',options=['kWh','kW'],prefix='unit_'+k)
-    st.download_button('年間入力書式【Blank annual template】',input_template(k,method,s['year'],s[k+'_unit']),f'{k}_{method}_{s["year"]}.csv','text/csv',key='annual_tpl_'+k)
+    template_downloads(k,method,s['irradiation_unit'] if method=='irradiation' else s[k+'_unit'])
     st.caption('全コマ必須・空白不可。実データは開始時刻JST。分布は月日・時分と重み。 / Complete calendar, no blanks. Actual data: JST interval starts.')
     file_field(k,'データ取込【Upload data】')
 
@@ -194,7 +233,7 @@ def gps_controls():
     st.caption('NEDO基準：南 0°、西 90°、北 180°、東 270°（整数）。南以外の角度は要検証 / Nonzero orientations require verification.')
     angle=int(s['gps_azimuth'])
     st.markdown(f'<svg role="img" aria-label="NEDO azimuth {angle} degrees" viewBox="0 0 180 110" style="width:180px;max-width:100%;height:110px"><circle cx="90" cy="55" r="35" fill="#FFF5DA" stroke="#956510"/><g fill="#62511E" font-size="10" text-anchor="middle"><text x="90" y="12">北 N 180°</text><text x="90" y="106">南 S 0°</text><text x="24" y="58">西 W 90°</text><text x="156" y="58">東 E 270°</text></g><g transform="rotate({angle} 90 55)"><path d="M90 85 L80 59 L87 61 L87 30 L93 30 L93 61 L100 59 Z" fill="#956510"/></g><circle cx="90" cy="55" r="3" fill="#304675"/></svg>',unsafe_allow_html=True)
-    st.warning('最寄り観測地点の代表年データによる発電分布（年間発電量は入力値）。実験機能・工学承認前 / Reference-year distribution, not annual yield estimation.')
+    st.warning('⚠️ 試験運用：初回取得成功（開発者報告）。取得安定性・方位角と傾斜角・地点代表性・利用条件は要確認。年間発電量は指定値。 / Experimental: initial live success reported by developer; stability, orientations, station suitability and usage permissions need confirmation. Not annual yield estimation.')
     if not live_enabled():
         st.info('自動取得は無効（開発者設定・許可確認が必要） / Live acquisition disabled pending authorization.')
         st.caption(FALLBACK)
@@ -202,7 +241,7 @@ def gps_controls():
     try:request_key(s);valid=True
     except ValueError as exc:st.warning(str(exc));valid=False
     if st.button('NEDOデータ取得・処理【Fetch & process】',key='gps_fetch',disabled=not valid,type='primary'):
-        s['gps_profile_id']='';ss.preview=None;ss.prepared_cache=None
+        s['gps_profile_id']='';ss.preview=None;ss.prepared_cache=None;ss.verification_cache=None
         try:
             with st.spinner('NEDO取得・検証中 / Fetching and validating…'):
                 p=ss.gps_session.acquire(s)
@@ -226,11 +265,33 @@ def gps_controls():
         # Download the reference profile even if annual PV energy is zero.
         st.download_button('PV正規化分布【Reference weights CSV】',p.frame.to_csv(index=False).encode('utf-8-sig'),'gps_pv_reference.csv','text/csv',key='gps_weights_download')
         with st.expander('取得・検証情報【Source validation】'):st.json(r)
+        metpv_export_block(p,ss.result,'gps_input')
         if st.button('取得データを解除 / Clear GPS profile',key='gps_clear'):
-            ss.gps_session.clear_profile();s['gps_profile_id']='';ss.prepared_cache=None;ss.preview=None;st.rerun()
+            ss.gps_session.clear_profile();s['gps_profile_id']='';ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.pdf_export=None;ss.error=None;ss.gps_error=None;ss.verification_cache=None;ss.export_cache=None;st.rerun()
     else:
         st.caption('条件に一致する取得済みデータが必要です / Fetch a profile matching these conditions before running.')
         st.caption(FALLBACK)
+
+
+def metpv_export_block(profile,result,prefix):
+    with st.expander('METPV処理データ出力【METPV Processing Data Export】'):
+        st.caption('取得済み参照データのみ。再通信なし。試算電力量は一致する計算スナップショットのみ / Acquired reference only; no network. Scaled energy only for matching completed calculation.')
+        approved=export_allowed()
+        if not approved:st.warning('原本・中間データ出力は利用条件承認後のみ / Raw and intermediate exports require permission.')
+        # Generate bytes only on explicit preparation, not every navigation or battery adjustment.
+        # Retain at most one prepared export bundle, scoped to this browser session.
+        if st.checkbox('出力ファイルを準備【Prepare verification files】',key=prefix+'_prepare_exports'):
+            with st.spinner('出力準備中 / Preparing exports…'):
+                key=(profile.token,result.signature if result is not None else None,result.created if result is not None else None,approved)
+                if not ss.verification_cache or ss.verification_cache[0]!=key:
+                    files=verification_files(profile,result,include_source=approved)
+                    ss.verification_cache=(key,files,zip_files(files) if approved else None)
+                _,files,bundle=ss.verification_cache
+                if result is not None and 'simulation_pv_30min.csv' in files:
+                    st.caption('試算日時 / Snapshot: '+result.created)
+                for name,data in files.items():
+                    st.download_button(name,data,name,'application/json' if name.endswith('.json') else 'text/csv',key=prefix+name)
+                if approved:st.download_button('一括出力【Download ZIP】',bundle,'metpv_verification.zip','application/zip',key=prefix+'_zip')
 
 
 def source_cards():
@@ -238,7 +299,7 @@ def source_cards():
         with st.container(border=True):
             section(st,k,j,e)
             subheading(st,k,'保有データ・処理方法','Available data & processing')
-            field(k,'入力方式【Input method】','selectbox',options=[m for m in REGISTRY[k] if not (k=='pv' and m=='normalized')],format_func=lambda v:fmt_method(k,v))
+            field(k,'使用するデータ【Data source】','selectbox',options=visible_methods(k),format_func=lambda v:fmt_method(k,v))
             if s[k] in SCALABLE[k]:
                 subheading(st,k,'年間電力量','Annual energy')
                 annual_field(k,{'pv':'年間PV発電量 / Annual PV','demand':'年間需要電力量 / Annual demand','chp':'年間CHP発電量 / Annual CHP'}[k]+' (kWh/年)')
@@ -260,7 +321,9 @@ def source_cards():
                         q=temp[temp.weekday==wd].groupby('hour').kw.mean();fig.add_scatter(x=q.index,y=q.values,name=label,line=dict(color=color))
                     chart(finish(fig,'kW','category',240),'facility_preview')
             if k=='chp' and s[k]=='annual':st.caption(f'年間平均出力 / Average: {s["annual_chp"]/(len(annual_index(s["year"]))/2):,.2f} kW')
-            if s[k] in FILE_METHODS[k]:source_upload(k)
+            if s[k] in FILE_METHODS[k]:
+                subheading(st,k,'入力書式・ファイル取込','Templates & upload')
+                source_upload(k)
             method_status(k)
     if any(s[k] in FILE_METHODS[k] for k in ('pv','demand','chp')):
         field('allow_remap','実測データの月日対応を明示承認【Permit calendar remapping】','checkbox',help='年の違いのみ許可。日数は変更しません。曜日が変わる可能性あり / No day insertion or removal; weekday alignment may change.')
@@ -301,6 +364,7 @@ def import_controls():
 
 
 def battery_fields(prefix='input',legacy_battery=None):
+    if prefix=='input':st.caption('⚠️ 劣化・高度制御・系統充電は未モデル化 / No degradation, advanced dispatch or grid charging.')
     if s['preset']=='legacy' and s['saved_battery']:
         st.info('Excel保存時の蓄電池条件を使用します。')
         if legacy_battery:
@@ -318,7 +382,8 @@ def battery_fields(prefix='input',legacy_battery=None):
             field('capacity','システム容量【System capacity】 (kWh)',prefix=prefix,host=a,min_value=0.,step=10.,help='SOC補正前の容量。既に補正済みの基準容量なら係数100%を設定。')
             field('factor','容量補正係数【Capacity factor】 (%)',prefix=prefix,host=b,min_value=.01,max_value=100.,step=1.,help='充放電効率とは別の容量補正。SOC予備容量を二重控除しないこと。')
             field('pcs','蓄電池PCS定格【Rated power】 (kW)',prefix=prefix,host=c,min_value=0.,step=10.)
-            st.markdown('**SOC運転範囲【SOC operating range】**')
+            if prefix=='input':subheading(st,'battery','SOC運転範囲','SOC operating range')
+            else:st.markdown('**SOC運転範囲【SOC operating range】**')
             # Full range on each slider avoids invalid widget bounds when limits change.
             if prefix=='quick' and s['minimum']<=s['maximum']:
                 key='quick_soc_range';ss[key]=(float(s['minimum']),float(s['maximum']))
@@ -327,6 +392,7 @@ def battery_fields(prefix='input',legacy_battery=None):
             else:
                 field('minimum','SOC下限【Minimum SOC】 (%)','slider',prefix=prefix,min_value=0.,max_value=100.,step=1.)
                 field('maximum','SOC上限【Maximum SOC】 (%)','slider',prefix=prefix,min_value=0.,max_value=100.,step=1.)
+            if prefix=='input':subheading(st,'battery','充放電効率','Charge & discharge efficiencies')
             a,b=(st,st) if prefix=='quick' else st.columns(2)
             field('eta_c','充電効率【Charge efficiency】 (%)',prefix=prefix,host=a,min_value=.01,max_value=100.,step=1.)
             field('eta_d','放電効率【Discharge efficiency】 (%)',prefix=prefix,host=b,min_value=.01,max_value=100.,step=1.)
@@ -343,6 +409,7 @@ def battery_fields(prefix='input',legacy_battery=None):
         else:st.caption('蓄電池なしで試算します。')
     if s['preset']=='legacy' and prefix!='input':field('saved_allocation','Excel保存時の配分方式を使用','checkbox',prefix=prefix)
     if not (s['preset']=='legacy' and s['saved_allocation']):
+        if prefix=='input':subheading(st,'battery','直接供給配分','Direct supply allocation')
         field('allocation','PV・CHP直接供給配分【Allocation】','selectbox',prefix=prefix,options=list(ALLOC),format_func=ALLOC.get,help='直接供給量の帰属を変更します。発電運転制御ではありません。')
 
 
@@ -367,11 +434,14 @@ def prepared_input():
 def do_run(navigate=True):
     try:
         with st.spinner('需給計算中 / Calculating…'):
+            started=perf_counter()
             p=prepared_input()
             new_result=compute(s,upload(),p)
             if ss.result is None or (new_result.output.timestamp.iloc[0]!=ss.result.output.timestamp.iloc[0] or new_result.output.timestamp.iloc[-1]!=ss.result.output.timestamp.iloc[-1]):
                 ss.view={'month_from':1,'month_to':12,'day':None,'days':10}
             ss.result=new_result
+            ss.run_duration=(new_result.signature, new_result.created, perf_counter()-started)
+            ss.pdf_export=None;ss.export_cache=None;ss.verification_cache=None
             from simulation import BATTERY_FIELDS
             ss.result.prepared.basis['quick_guard']=signature({k:v for k,v in s.items() if k not in BATTERY_FIELDS and k not in ('annual_pv','annual_demand','annual_chp')},upload())
             ss.error=None
@@ -413,7 +483,9 @@ def preview_block(p):
 def input_page():
     st.title('案件・入力条件【Project & inputs】')
     st.caption('Project & inputs ｜ 入力 → 確認 → 計算実行')
-    st.info('社内レビュー版 V0.3.1：概算試算は推定プロファイルを使用します。設計確定・料金計算用ではありません。')
+    security_notice(st)
+    st.info('初期入力値はサンプルです。 / Initial values are examples, not design conditions.')
+    if ss.pop('mode_reset',False):st.warning('利用できない旧設定を初期選択に戻しました。再確認してください。 / Unavailable previous choices were reset; review inputs before running.')
     with st.container(border=True):
         section(st,'project','01　案件情報','Project information')
         subheading(st,'project','基本情報','Basic information')
@@ -422,9 +494,8 @@ def input_page():
         field('scenario','試算ケース名【Scenario】','text_input',host=b,placeholder='例：Case A')
         field('location','所在地【Location】','text_input',host=a,placeholder='都道府県・市町村')
         field('region','地域【Region】','selectbox',host=b,options=['未指定']+list(REGION_NAMES))
-        # field('latitude','緯度【Latitude】','text_input',host=a,placeholder='35.68')
-        # field('longitude','経度【Longitude】','text_input',host=b,placeholder='139.76')
         field('facility','施設種別【Facility type】','selectbox',host=a,options=list(FACILITIES),format_func=lambda v:v+' / '+FACILITIES[v])
+        field('year','対象年【Year】','selectbox',host=b,options=list(range(2018,2036)),help='JST calendar: 17,520 or 17,568 intervals.')
         with st.expander('詳細情報（任意）【Optional details】'):
             a,b=st.columns(2)
             field('project_id','案件番号【Project ID】','text_input',host=a)
@@ -433,22 +504,20 @@ def input_page():
             field('voltage','電圧区分【Voltage class】','selectbox',options=['未指定','低圧','高圧','特別高圧'],format_func=lambda v:v+' / '+{'未指定':'Unspecified','低圧':'Low voltage','高圧':'High voltage','特別高圧':'Extra-high voltage'}[v])
             field('pv_capacity_note','PV容量（参考・kWp）【PV capacity, reference】','text_input',help='参考情報のみ。発電量の計算には使用しません。')
             field('remarks','備考・試算目的【Remarks】','text_area')
-        st.caption('案件情報は任意。結果・出力に反映されます。')
-    section(st,'method','02　試算方式','Simulation method')
-    subheading(st,'method','方式・暦','Method & calendar')
-    field('preset','試算方式【Simulation method】','selectbox',options=list(PRESETS),format_func=lambda k:PRESETS[k][0])
-    st.info(PRESET_HELP[s['preset']])
-    if s['preset'] not in ('combined','legacy','demo'):
-        field('year','対象年【Year】','selectbox',options=list(range(2018,2036)),help='暦年・JST。うるう年は17,568コマ。')
-        st.caption('試算方式は初期値です。各データを個別に変更できます。')
-    st.subheader('03　入力データ【Input data】')
+        st.caption('案件情報は任意。結果・出力に反映されます。 / Optional dummy project details appear in outputs.')
+    if developer_tools():
+        with st.expander('開発者用・検証機能【Developer tools】'):
+            if s['preset'] not in ('custom','combined','legacy','demo'):s['preset']='custom'
+            field('preset','検証モード【Verification mode】','selectbox',options=['custom','combined','legacy','demo'],format_func=lambda k:PRESETS[k][0])
+            st.caption('検証用。実案件データは承認済みローカル環境のみ / Regression only; sensitive data never on external cloud.')
+    section(st,'method','02　発電・需要データ','Generation & demand')
     if s['preset'] in ('combined','legacy','demo'):import_controls()
     else:source_cards()
     with st.container(border=True):
-        section(st,'battery','04　蓄電池・運転条件','Battery & operation')
+        section(st,'battery','03　蓄電池・運転条件','Battery & operation')
         subheading(st,'battery','設備・効率・SOC','Capacity, efficiency & SOC')
         battery_fields()
-    section(st,'review','05　入力確認・計算実行','Review & run')
+    section(st,'review','04　入力確認・計算実行','Review & run')
     blocked=missing_methods(s) if s['preset'] not in ('combined','legacy','demo') else []
     if s['preset'] in ('combined','legacy') and not upload():blocked.append('入力ファイル未選択 / Missing file')
     if s['preset'] not in ('combined','legacy','demo'):
@@ -457,7 +526,15 @@ def input_page():
                 required=['nedo_weather','nedo_tilted'] if s[k]=='nedo_raw' else [k]
                 if any(n not in ss.uploads for n in required):blocked.append(k+' ファイル未選択 / Missing file')
     if s['preset'] not in ('combined','legacy','demo') and s['pv']=='gps' and not gps_ready():blocked.append('GPSプロファイル未取得・無効 / Matching GPS profile required or disabled')
+    if s['preset'] not in ('combined','legacy','demo'):
+        if s['pv']=='regional':
+            from source_profiles import regional_path
+            try:regional_path(s['region'])
+            except ValueError as exc:blocked.append(str(exc))
+        if s['demand']=='facility' and s['facility'] not in PATTERNS:blocked.append('施設未選択 / Select facility')
+    subheading(st,'review','入力確認','Input completeness')
     if blocked:st.warning('未対応・不足の入力 / Unsupported or missing input: '+' / '.join(blocked))
+    else:st.caption('必要入力あり。数値・暦の検証は計算時に実施 / Required sources selected; numeric and calendar validation on run.')
     a,b=st.columns(2)
     if a.button('入力確認【Preview】',disabled=bool(blocked),use_container_width=True):
         try:
@@ -476,11 +553,15 @@ def stale(r):return r.signature!=sig()
 
 
 def context(r):
-    st.caption(f'V{VERSION} ｜ {r.settings["project"] or "案件名未設定"} / {r.settings["scenario"] or "ケース名未設定"} ｜ {PRESETS[r.settings["preset"]][0]}')
+    mode=PRESETS[r.settings['preset']][0] if r.settings['preset'] in ('combined','legacy','demo') else '個別データ入力 / Independent inputs'
+    st.caption(f'V{VERSION} ｜ {r.settings["project"] or "案件名未設定"} / {r.settings["scenario"] or "ケース名未設定"} ｜ {mode}')
     st.caption(f'{r.output.timestamp.iloc[0]:%Y/%m/%d %H:%M} ～ {r.output.timestamp.iloc[-1]:%Y/%m/%d %H:%M}（最終コマ開始）｜ {len(r.output):,} コマ ｜ 計算日時 {r.created}')
     st.caption('入力根拠 / Input basis：需要 '+r.prepared.basis['demand']+' ｜ PV '+r.prepared.basis['pv']+' ｜ CHP '+r.prepared.basis['chp'])
     if stale(r):st.warning('条件が変更されています。表示・出力は前回計算時の条件です。再計算してください。 / Settings changed; displayed results are from the last run.')
     else:st.success('計算完了 / Results up to date')
+    duration=ss.get('run_duration')
+    if duration and duration[:2]==(r.signature,r.created):st.caption(f'計算・入力準備 / Calculation & input preparation: {duration[2]:.2f} s')
+    st.caption('数値整合性 / Numerical checks: '+('PASS' if all(abs(v)<=1e-6 for v in r.checks.values()) else 'FAIL')+' · 工学承認とは異なります / Not engineering approval.')
     if r.settings['preset']=='legacy':st.info('既存Excel比較用2018年暦。元の観測日・料金日付ではありません。')
     elif r.settings['preset']!='combined':st.info('社内レビュー：入力根拠・暫定モデルを確認。設計確定用ではありません。 / Internal review; check source basis and assumptions.')
     else:st.caption('入力ファイルのデータ品質に依存します。設計利用前に確認してください。')
@@ -543,6 +624,10 @@ def dashboard(r):
     st.subheader('蓄電池導入効果【Battery installation effect】')
     if r.comparison:
         rows=[(name,float(r.comparison[key]),float(value),u) for name,key,value,u in [('買電量 / Grid import','buy_kwh',sums.buy_kwh,'kWh'),('売電量 / Grid export','sell_kwh',sums.sell_kwh,'kWh'),('最大買電電力 / Peak import','peak_buy_kw',2*x.buy_kwh.max(),'kW')]]
+        a,b,c=st.columns(3)
+        for col,(name,base,current,unit) in zip((a,b,c),rows):
+            col.metric(name,f'{base-current:,.1f} {unit}',f'{100*(base-current)/base:.1f}% reduction' if base>0 else 'N/A',delta_color='off')
+        st.caption('電力量・電力の比較。金銭的効果ではありません / Energy and power only; not financial savings.')
         st.markdown(comparison_html(rows),unsafe_allow_html=True)
         with st.expander('比較数値【Comparison data】'):
             st.dataframe(pd.DataFrame([(n,round(a,3),round(b,3),round(a-b,3),u) for n,a,b,u in rows],columns=['指標','蓄電池なし','蓄電池あり','減少量','単位']),hide_index=True,use_container_width=True)
@@ -611,7 +696,8 @@ def charts(r):
 
 
 def results_page(r):
-    st.title('試算結果【Simulation results】');context(r);dashboard(r);charts(r)
+    st.title('試算結果【Simulation results】');context(r);dashboard(r)
+    with st.spinner('グラフ準備中 / Preparing charts…'):charts(r)
     with st.expander('試算根拠・適用条件【Basis & conditions】'):
         basis_table(r)
 
@@ -628,6 +714,9 @@ def data_page(r):
         if r.prepared.basis.get(k+'_details'):
             with st.expander(k.upper()+' 入力検証 / Source validation'):
                 st.json(r.prepared.basis[k+'_details'])
+    active=ss.gps_session.active
+    if active is not None and r.prepared.basis.get('pv_details',{}).get('profile_sha256')==active.token:
+        metpv_export_block(active,r,'validation')
     st.subheader('計算検証【Validation】')
     names=['AC側収支誤差','需要供給収支誤差','蓄電量収支誤差','SOC制約超過','PCS制約超過','期間全体収支誤差']
     st.dataframe(pd.DataFrame([(n,f'{v:.3e}','OK' if abs(v)<=1e-6 else 'NG') for n,v in zip(names,r.checks.values())],columns=['検証項目','誤差 (kWh)','判定']),hide_index=True,use_container_width=True)
@@ -645,23 +734,18 @@ def data_page(r):
 
 def export_page(r):
     st.title('レポート・出力【Reports & export】');context(r)
-    st.subheader('試算概要【Simulation report】')
-    st.caption('既存Excelの試算概要に合わせた表示。数値は今回の計算スナップショットに対応します。')
-    for title,rows in report_sections(r):
-        with st.expander(title,expanded=True):
-            table(rows,('項目 / Item','今回の試算 / Current result'))
-    if r.prepared.reference:
-        st.subheader('既存Excel保存値【Saved reference only】')
-        st.warning('以下は保存済みExcelの参考値です。今回の試算結果・料金計算ではありません。')
-        for title,key in [('試算情報・概要 / Information','info'),('需給指標 / Energy','energy'),('料金比較条件 / Tariff','tariff'),('顧客目線 / Customer','customer'),('事業収支 / Business','business')]:
-            with st.expander(title):table(r.prepared.reference[key],('項目 / Item','Excel保存値 / Saved value'))
     st.subheader('データダウンロード【Downloads】')
     st.caption('すべて前回の計算結果と適用条件に対応します。CSVの内部列名は既存互換の英語です。')
+    key=(r.signature,r.created)
+    if not ss.export_cache or ss.export_cache[0]!=key:
+        with st.spinner('出力データ準備中 / Preparing report data…'):
+            ss.export_cache=(key,r.output.to_csv(index=False).encode('utf-8-sig'),r.monthly.to_csv().encode('utf-8-sig'),r.prepared.frame.to_csv(index=False).encode('utf-8-sig'),json.dumps(metadata(r),ensure_ascii=False,indent=2).encode('utf-8'))
+    _,results_csv,monthly_csv,inputs_csv,basis_json=ss.export_cache
     a,b=st.columns(2)
-    a.download_button('30分計算結果【Results CSV】',r.output.to_csv(index=False).encode('utf-8-sig'),'simulation.csv','text/csv',use_container_width=True)
-    b.download_button('月別集計【Monthly CSV】',r.monthly.to_csv().encode('utf-8-sig'),'monthly_summary.csv','text/csv',use_container_width=True)
-    a.download_button('標準化入力【Inputs CSV】',r.prepared.frame.to_csv(index=False).encode('utf-8-sig'),'normalized_inputs.csv','text/csv',use_container_width=True)
-    b.download_button('試算条件・検証【Basis JSON】',json.dumps(metadata(r),ensure_ascii=False,indent=2).encode('utf-8'),'simulation_basis.json','application/json',use_container_width=True)
+    a.download_button('30分計算結果【Results CSV】',results_csv,filename(r,'results','csv'),'text/csv',use_container_width=True)
+    b.download_button('月別集計【Monthly CSV】',monthly_csv,filename(r,'monthly','csv'),'text/csv',use_container_width=True)
+    a.download_button('標準化入力【Inputs CSV】',inputs_csv,filename(r,'inputs','csv'),'text/csv',use_container_width=True)
+    b.download_button('試算条件・検証【Basis JSON】',basis_json,filename(r,'basis','json'),'application/json',use_container_width=True)
     st.subheader('PDF報告書【Landscape A4】')
     st.caption('前回計算のスナップショットから静的グラフを作成。手動ズームではなく共通期間設定を使用 / Static charts use shared date controls, not individual mouse zoom.')
     pdf_key=(r.signature,r.created,ss.view['month_from'],ss.view['month_to'],ss.view['day'],ss.view['days'])
@@ -672,26 +756,53 @@ def export_page(r):
                 ss.pdf_export=(pdf_key,build_pdf(r,*pdf_key[2:]))
         except Exception as exc:st.error('PDF作成エラー / PDF generation error: '+str(exc))
     if ss.get('pdf_export') and ss.pdf_export[0]==pdf_key:
-        st.download_button('PDF報告書ダウンロード【Download PDF】',ss.pdf_export[1],'simulation_report.pdf','application/pdf',key='pdf_download')
+        st.download_button('PDF報告書ダウンロード【Download PDF】',ss.pdf_export[1],filename(r,'report','pdf'),'application/pdf',key='pdf_download')
     st.info('既存Excel出力・料金・JEPXは開発予定 / Legacy workbook export and finance planned.')
+    st.subheader('試算概要【Simulation report】')
+    st.caption('既存Excelの試算概要に合わせた表示。数値は今回の計算スナップショットに対応します。')
+    for title,rows in report_sections(r):
+        with st.expander(title,expanded=title[:2] in ('01','02','03','04')):
+            table(rows,('項目 / Item','今回の試算 / Current result'))
+    if r.prepared.reference:
+        st.subheader('既存Excel保存値【Saved reference only】')
+        st.warning('以下は保存済みExcelの参考値です。今回の試算結果・料金計算ではありません。')
+        for title,key in [('試算情報・概要 / Information','info'),('需給指標 / Energy','energy'),('料金比較条件 / Tariff','tariff'),('顧客目線 / Customer','customer'),('事業収支 / Business','business')]:
+            with st.expander(title):table(r.prepared.reference[key],('項目 / Item','Excel保存値 / Saved value'))
+
+def reset_session():
+    for k in ('pv','demand','chp','nedo_weather','nedo_tilted','combined','legacy'):
+        ss['upload_epoch_'+k]=ss.get('upload_epoch_'+k,0)+1
+    ss.uploads={};ss.source_cache={};ss.gps_session=GPSSession();ss.gps_error=None;ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.error=None;ss.pdf_export=None;ss.attempted_sig=None;ss.draft=user_defaults();ss.view={'month_from':1,'month_to':12,'day':None,'days':10};ss.run_duration=None;ss.template_cache={};ss.csv_template_cache={};ss.verification_cache=None;ss.export_cache=None
+    ss.confirm_clear=False;goto('input')
 
 with st.sidebar:
     st.markdown('### メニュー / Menu')
+    if ss.get('nav') not in PAGES:ss.nav='home'
     page=st.radio('Navigation',list(PAGES),format_func=PAGES.get,key='nav',label_visibility='collapsed')
+    if page=='results' and ss.result:
+        st.divider();quick(ss.result)
     st.divider()
-    st.caption(f'社内レビュー版 V{VERSION}')
-    st.caption('PV・CHP・蓄電池 ｜ 料金計算未実装')
-    if page=='results' and ss.result:quick(ss.result)
-    if ss.result:st.caption('前回計算結果あり' if not stale(ss.result) else '前回結果あり・条件変更済')
-    else:st.caption('未計算')
-    if st.button('入力・結果を消去 / Clear session data',key='clear_all',help='アップロード・試算結果を消去 / Remove uploaded files and results from this session.'):
-        ss.uploads={};ss.source_cache={};ss.gps_session=GPSSession();ss.gps_error=None;ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.error=None;ss.pdf_export=None;ss.attempted_sig=None;ss.draft=deepcopy(DEFAULTS);ss.view={'month_from':1,'month_to':12,'day':None,'days':10}
-        for k in ('pv','demand','chp','nedo_weather','nedo_tilted','combined','legacy'):ss['upload_epoch_'+k]=ss.get('upload_epoch_'+k,0)+1
-        goto('input')
+    if ss.result:st.caption('前回計算結果あり / Last result available' if not stale(ss.result) else '前回結果あり・条件変更済 / Results outdated')
+    else:st.caption('未計算 / Not calculated')
+    if st.button('入力・結果を消去 / Clear session data',key='clear_all'):ss.confirm_clear=True
+    if ss.get('confirm_clear'):
+        st.warning('入力・取込・取得データ・結果を消去し、ダミー例に戻します / Clear inputs, files, acquired profiles and results and restore dummy defaults?')
+        a,b=st.columns(2)
+        if a.button('消去 / Clear',key='clear_yes'):reset_session()
+        if b.button('取消 / Cancel',key='clear_no'):ss.confirm_clear=False;st.rerun()
+    st.divider();feedback(st)
+    st.divider();st.caption(f'社内レビュー版 V{VERSION} · {ISSUE_DATE} / Internal review & feedback only')
+    st.caption('⚠️ 外部クラウド・ダミーデータ専用 / External cloud: dummy data only. No customer or confidential data.')
+    st.caption('料金計算・JEPX未実装 / Finance & JEPX planned')
 
-if page=='input':input_page()
+if page=='home':
+    manual=ROOT/'manuals/SmartSolar_User_Manual.pdf'
+    welcome_page(st,goto,manual.read_bytes() if manual.is_file() else None)
+    if st.button('ダミー例の初期値を使用【Load dummy example】'):
+        ss.confirm_clear=True;st.rerun()
+elif page=='input':input_page()
 elif ss.result is None:
-    st.title(PAGES[page][4:]);st.info('最初に案件・入力条件ページで計算を実行してください。')
+    st.title(PAGES[page][4:]);st.info('最初に案件・入力条件ページで計算を実行してください。 / Run a simulation from Inputs first.')
     if st.button('入力ページへ【Inputs】'):goto('input')
 elif page=='results':results_page(ss.result)
 elif page=='data':data_page(ss.result)

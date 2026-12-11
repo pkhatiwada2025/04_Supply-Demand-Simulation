@@ -2,6 +2,15 @@
 
 This document records significant application changes, improvements and development milestones in reverse chronological order.
 
+## V0.3.2 — 2026-12-11 — Internal Review & User Experience
+
+- Added bilingual Home, Quick Start, downloadable 17-page bilingual manual, references, feedback and dummy-data security notices.
+- Simplified independent input workflow; legacy/combined/demo retained under explicit developer configuration. Normal UI defaults CHP off; historical regression defaults preserved.
+- Unified METPV terminology, category/subheading colors and sidebar arrangement. Preserved conditional coordinates and selected-period chart rendering.
+- Added on-demand native XLSX/CSV templates, session-scoped METPV verification exports (permission-gated originals/intermediates), snapshot-specific reports, calculation duration and energy benefit indicators.
+- Added explicit deployment flags, minimal toolbar, safe review settings, confirmed reset, updated release allowlist and source-access guidance.
+- Physical engine unchanged. Local browser/cloud acceptance, hosting authorization, access/redistribution permissions and independent engineering verification remain required.
+
 ## V0.3.1 — 2026-12-10
 
 ### Added

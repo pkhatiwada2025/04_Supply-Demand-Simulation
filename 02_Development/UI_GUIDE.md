@@ -54,3 +54,7 @@ For V0.3b add new validated adapters and their data library to the registry. The
 
 ## V0.3.1 GPS controls
 Coordinates in Project information, weather-based annual PV preset in `input_methods.py`, GPS controls in `app.py::gps_controls`, integer tilt/azimuth and compact compass. `gps_ready` blocks preview/run until exact matching validated reference and local live gate. Explicit fetch only; station, distance, monthly preview, weights download and errors. `gps_profiles.py` handles session profile and validation; `report_view.py` adds GPS rows to existing seven report sections. No change to dispatch or the agreed sidebar/results layout. Actual Streamlit rendering must be verified on Windows.
+
+
+## V0.3.2
+Home is the first page; Japanese/English columns, quick start, manual and references. Normal Inputs: project/year, generation & demand, battery, review/run. Category headings navy/gold/orange/teal/green/purple, lighter subheadings. Automatic METPV coordinates only in its PV section. File methods show CSV and Prepare XLSX / Download XLSX. Results quick controls directly after the five navigation items, then confirmed clear, feedback and review footer. Reports downloads before summary sections. Preserve selected period for all three detailed plots.

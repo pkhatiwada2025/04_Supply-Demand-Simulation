@@ -13,7 +13,7 @@ from profiles import annual_index, validate_frame, is_full_year, sample_frame
 from input_methods import REGISTRY, missing_methods, contextual
 from source_profiles import independent_profile, SCALABLE
 
-VERSION='0.3.1'
+VERSION='0.3.2'
 DEFAULTS={
     'project':'','project_id':'','facility_name':'','voltage':'未指定','pv_capacity_note':'','facility':'未指定','engineer':'','location':'','region':'未指定','scenario':'','remarks':'',
     'latitude':'','longitude':'','gps_tilt':30,'gps_azimuth':0,'gps_profile_id':'',

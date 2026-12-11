@@ -14,7 +14,9 @@ def main():
         subprocess.check_call([sys.executable,'-m','pip','check'])
         subprocess.check_call([sys.executable,'-c',modules]); marker.write_text(digest)
     print('Open http://127.0.0.1:8501 if browser does not open. Stop with Ctrl+C.',flush=True)
-    return subprocess.call([sys.executable,'-m','streamlit','run','app.py','--server.address','127.0.0.1','--server.port','8501','--server.headless','false'],cwd=ROOT)
+    env=os.environ.copy()
+    env.setdefault('SMARTSOLAR_DEVELOPER','1')
+    return subprocess.call([sys.executable,'-m','streamlit','run','app.py','--server.address','127.0.0.1','--server.port','8501','--server.headless','false'],cwd=ROOT,env=env)
 
 if __name__=='__main__':
     try:raise SystemExit(main())

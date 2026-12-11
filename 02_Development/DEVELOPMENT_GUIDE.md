@@ -2325,3 +2325,6 @@ description of the completed work.
 
 Update this document whenever a useful and repeatable
 development procedure is established.
+
+## V0.3.2 architecture additions
+`review_config.py` controls visibility and new user defaults; `review_ui.py` handles welcome, feedback and filenames; `template_exports.py` generates public blank formats; `metpv_exports.py` handles exact reference and snapshot outputs. `gps_profiles.py` retains one captured bundle only in the session. `generate_user_manual.py` regenerates the PDF from bilingual content. Use `build_release.py` for an offline ZIP only after acceptance. For cloud deployment see V0.3.2_UPDATE_GUIDE.md.
