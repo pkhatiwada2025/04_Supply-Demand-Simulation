@@ -133,7 +133,8 @@ def template(kind, caption='入力形式サンプル【CSV template】'):
 def method_status(k):
     m=REGISTRY[k][s[k]]
     if m.available:
-        if m.guidance:st.caption(m.guidance)
+          if m.guidance:
+            st.info(m.guidance)
     else:
         st.warning(f'開発予定 V{m.release}：{m.guidance or m.label}。現在は年間入力（簡易分布）を選択してください。 / Not implemented; choose an available method.')
         if m.template:template(m.template,'標準形式の記入例【Download template】')
@@ -300,12 +301,24 @@ def source_cards():
             section(st,k,j,e)
             subheading(st,k,'保有データ・処理方法','Available data & processing')
             field(k,'使用するデータ【Data source】','selectbox',options=visible_methods(k),format_func=lambda v:fmt_method(k,v))
+            method_status(k)
             if s[k] in SCALABLE[k]:
                 subheading(st,k,'年間電力量','Annual energy')
                 annual_field(k,{'pv':'年間PV発電量 / Annual PV','demand':'年間需要電力量 / Annual demand','chp':'年間CHP発電量 / Annual CHP'}[k]+' (kWh/年)')
             if k=='pv' and s[k]=='gps':gps_controls()
             if k=='pv' and s[k]=='regional':
-                st.caption('案件情報で選択した地域 / Project region: '+s['region'])
+                from tools.generate_pv_profiles import REGIONS
+
+                region_key = REGION_NAMES.get(s['region'])
+
+                if region_key in REGIONS:
+                    station = REGIONS[region_key][1]
+
+                    st.caption(
+                        f'選択地域【Region】: {s["region"]} ｜ '
+                        f'代表観測地点【Reference station】: {station} ｜ '
+                        '南向き30°【South-facing, 30° tilt】'
+                    )
                 st.warning('候補データ：再配布許可・工学承認未確認 / Candidate data; redistribution and engineering approval pending.')
                 from source_profiles import regional_path
                 try:regional_path(s['region'])
