@@ -22,6 +22,20 @@ def feedback(st):
     st.caption('EPC部 プラモド / '+CONTACT)
 
 
+def confirm_document(st,host,key,label,data,name):
+    state='home_doc_confirmation'
+    if not data:
+        host.caption(label+' — 未配置 / Not installed.')
+        return
+    if host.button(label,key='request_'+key,use_container_width=True):
+        st.session_state[state]=key
+    if st.session_state.get(state)==key:
+        host.caption('PDFをダウンロードしますか？ / Download this PDF?')
+        host.download_button('ダウンロード / Download',data,name,'application/pdf',key='download_'+key,use_container_width=True)
+        if host.button('取消 / Cancel',key='cancel_'+key,use_container_width=True):
+            st.session_state.pop(state,None);st.rerun()
+
+
 def welcome_page(st,goto,manual_bytes):
     st.title('需給シミュレーション【Supply–Demand Simulation】')
     st.caption(f'V{VERSION} · {ISSUE_DATE} · 社内レビュー・意見収集用 / Internal review and feedback only')
@@ -29,23 +43,23 @@ def welcome_page(st,goto,manual_bytes):
     a,b=st.columns(2)
     with a:
         st.markdown('### 本ツールについて')
-        st.write('年間の発電・需要から30分単位の需給バランスを計算し、蓄電池導入効果を検討します。概算から時系列データによる詳細試算まで、PV・需要・CHPを個別に選択できます。')
-        st.markdown('**使用できるデータ**')
-        st.write('年間電力量、地域別METPV、METPV-20自動取得（許可された試験環境のみ）・原本取込、日射量・正規化分布、施設別仮定需要、30分電力量、1時間PV、需要生データ。利用可能な方法は設定によって異なります。')
-        st.info('JEPX・料金・事業収支は今後の開発予定です。')
+        st.write('PV・CHP・電力需要・蓄電池の30分単位の需給バランスを計算し、買電・売電量や時間帯別の電力推移をグラフで確認できます。蓄電池導入効果の検討や買売電計画の参考に活用でき、試算レポート・CSVを出力できます。')
     with b:
         st.markdown('### About this tool')
-        st.write('Estimate annual energy balance in 30-minute intervals and evaluate battery effects. From approximate annual inputs to detailed time-series simulations, select PV, demand and CHP sources independently.')
-        st.markdown('**Supported data**')
-        st.write('Annual energy, regional METPV, automatic METPV-20 (authorized trial only) and original file imports, irradiation and normalized profiles, assumed facility demand, 30-minute energy, hourly PV, and raw demand. Availability depends on configuration.')
-        st.info('JEPX, tariffs and financial analysis are future work.')
-    a,b,c=st.columns(3)
-    if a.button('試算を開始する【Start simulation】',type='primary',use_container_width=True):goto('input')
+        st.write('Simulate PV, CHP, demand and battery operation at 30-minute intervals. Review grid import/export volumes and time profiles in graphs to support battery sizing studies and electricity purchase/sale planning. Download simulation reports and CSV data.')
+    with st.expander('対応データ・入力方法【Supported data & inputs】'):
+        st.markdown('**太陽光発電 / PV:** 年間発電量＋簡易・地域代表地点・最寄り観測地点の分布、METPV原本・日射量・正規化分布、30分・1時間発電電力量 / Annual energy with basic, regional or nearest-station profile; raw METPV, irradiation, normalized weights, 30-min or hourly energy.')
+        st.markdown('**需要 / Demand:** 年間需要量＋施設別・昼間・一定分布、正規化分布、30分電力量、日付＋48コマのCSV/Excel / Annual demand with facility, daytime or constant profile; normalized weights, 30-min energy, daily 48-slot CSV/Excel.')
+        st.markdown('**CHP:** なし・年間発電量（一定出力）・30分発電電力量 / None, constant annual output or 30-min energy.')
+        st.markdown('**蓄電池 / Battery:** 容量・PCS・SOC範囲・充放電効率 / Capacity, PCS, SOC limits and efficiencies.')
+        st.caption('METPVの利用可否は設定・許可に依存。年間PV発電量は入力値であり、発電量自体の推定は行いません / METPV availability depends on settings and permissions; annual PV energy is user-supplied, not estimated.')
+    st.caption('JEPX・料金・事業収支・売買電最適化は未実装 / JEPX, tariffs, financial analysis and optimized trading are not implemented.')
+    a,b=st.columns(2)
     quick=ROOT/'manuals/Quick_Start_Guide.pdf'
-    if quick.is_file():b.download_button('クイックスタート【Quick Start PDF】',quick.read_bytes(),f'Quick_Start_Guide_V{VERSION}.pdf','application/pdf',use_container_width=True)
-    else:b.caption('簡易ガイド未配置 / Quick Start PDF not installed.')
-    if manual_bytes:c.download_button('操作マニュアル【User manual PDF】',manual_bytes,f'SmartSolar_User_Manual_V{VERSION}.pdf','application/pdf',use_container_width=True)
-    else:c.caption('マニュアル未配置 / Manual not installed.')
+    confirm_document(st,a,'quick','クイックスタート【Quick Start PDF】',quick.read_bytes() if quick.is_file() else None,f'Quick_Start_Guide_V{VERSION}.pdf')
+    confirm_document(st,b,'manual','操作マニュアル【User manual PDF】',manual_bytes,f'SmartSolar_User_Manual_V{VERSION}.pdf')
+    if st.button('試算を開始する【Start simulation】',key='home_start',type='primary',use_container_width=True):
+        st.session_state.pop('home_doc_confirmation',None);goto('input')
     with st.expander('はじめての方へ【Quick Start】'):
         a,b=st.columns(2)
         a.markdown('1. 案件情報・対象年を設定。\n2. PV・需要・CHPのデータを選択。\n3. 蓄電池条件を入力。\n4. 入力確認・計算実行。\n5. 結果・条件調整を確認。\n6. CSV・PDFを出力。')

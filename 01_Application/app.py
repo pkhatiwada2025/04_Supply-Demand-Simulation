@@ -62,6 +62,7 @@ if 'go_to' in ss:
 
 
 def goto(page):
+    if page=='results':ss.scroll_results_top=True
     ss.go_to=page
     st.rerun()
 
@@ -89,7 +90,7 @@ def change_field(name,key):
         if s[name] in ('basic','regional','gps') and s['facility'] in PATTERNS:s['demand']='facility'
     if name in ('pv','demand','chp'):
         ss.preview=None;ss.prepared_cache=None
-    if name=='facility' and s['demand'] in ('daytime','constant','facility'):
+    if name=='facility' and s['preset']!='custom' and s['demand'] in ('daytime','constant','facility'):
         s['demand']='facility' if s['facility'] in PATTERNS else ('daytime' if s['demand']=='facility' else s['demand'])
 
 
@@ -133,8 +134,7 @@ def template(kind, caption='入力形式サンプル【CSV template】'):
 def method_status(k):
     m=REGISTRY[k][s[k]]
     if m.available:
-          if m.guidance:
-            st.info(m.guidance)
+        if m.guidance:st.info(m.guidance)
     else:
         st.warning(f'開発予定 V{m.release}：{m.guidance or m.label}。現在は年間入力（簡易分布）を選択してください。 / Not implemented; choose an available method.')
         if m.template:template(m.template,'標準形式の記入例【Download template】')
@@ -254,18 +254,24 @@ def gps_controls():
     if ss.gps_error:st.error(ss.gps_error)
     if gps_ready():
         p=ss.gps_session.active; r=p.report
-        st.success(f'取得・数値検証完了 / Validated: {r["station"]["name"]} ({r["station"]["id"]}) · {r["distance_km"]:.2f} km')
+        station=r['station']
+        st.success(f'取得・数値検証完了 / Validated: {station["name"]} ({station["id"]}) · {r["distance_km"]:.2f} km')
+        st.caption(f'指定地点 / Requested location: {p.key[0]:.5f}°, {p.key[1]:.5f}°')
+        st.caption(f'観測地点 / Actual station: {station["latitude"]:.5f}°, {station["longitude"]:.5f}° · 標高 / Elevation {station["elevation"]:g} m')
+        st.caption(f'参照年 / Reference: {r["year"]} · 傾斜角 / Tilt {r["inclination"]}° · 方位角 / Azimuth {r["azimuth"]}° · 気象＋傾斜面日射 / Weather + plane-of-array irradiation')
         st.caption(f'METPV-20 平均年 / Average representative year · Method B (monthly temperature) · {r["rows"]:,} reference intervals · Σ weights {r["weight_sum"]:.10f}')
         st.caption('100 km上限は暫定。最寄り地点が設置地点を代表するとは限りません / Provisional 100 km limit; nearest is not necessarily representative.')
-        idx=annual_index(s['year'])
-        from gps_profiles import profile_energy
-        v,_,_=profile_energy(s,idx,p)
-        monthly=pd.Series(v,index=idx).groupby(idx.month).sum()
-        fig=go.Figure(go.Bar(x=list(monthly.index),y=monthly.values,marker_color=COLORS['pv_kwh'],name='PV'))
-        chart(finish(fig,'kWh','category',220),'gps_monthly_preview')
-        # Download the reference profile even if annual PV energy is zero.
-        st.download_button('PV正規化分布【Reference weights CSV】',p.frame.to_csv(index=False).encode('utf-8-sig'),'gps_pv_reference.csv','text/csv',key='gps_weights_download')
-        with st.expander('取得・検証情報【Source validation】'):st.json(r)
+        with st.expander('取得分布・詳細情報【Acquired profile & details】'):
+            idx=annual_index(s['year'])
+            from gps_profiles import profile_energy
+            v,_,_=profile_energy(s,idx,p)
+            monthly=pd.Series(v,index=idx).groupby(idx.month).sum()
+            fig=go.Figure(go.Bar(x=list(monthly.index),y=monthly.values,marker_color=COLORS['pv_kwh'],name='PV'))
+            chart(finish(fig,'kWh','category',220),'gps_monthly_preview')
+            # Download the reference profile even if annual PV energy is zero.
+            st.download_button('PV正規化分布【Reference weights CSV】',p.frame.to_csv(index=False).encode('utf-8-sig'),'gps_pv_reference.csv','text/csv',key='gps_weights_download')
+            st.caption('取得・検証情報 / Source validation')
+            st.json(r)
         metpv_export_block(p,ss.result,'gps_input')
         if st.button('取得データを解除 / Clear GPS profile',key='gps_clear'):
             ss.gps_session.clear_profile();s['gps_profile_id']='';ss.prepared_cache=None;ss.preview=None;ss.result=None;ss.pdf_export=None;ss.error=None;ss.gps_error=None;ss.verification_cache=None;ss.export_cache=None;st.rerun()
@@ -295,37 +301,32 @@ def metpv_export_block(profile,result,prefix):
                 if approved:st.download_button('一括出力【Download ZIP】',bundle,'metpv_verification.zip','application/zip',key=prefix+'_zip')
 
 
-def source_cards():
-    for k,j,e in [('pv','太陽光発電','PV generation'),('demand','需要電力量','Demand'),('chp','CHP発電','CHP generation')]:
-        with st.container(border=True):
-            section(st,k,j,e)
-            subheading(st,k,'保有データ・処理方法','Available data & processing')
-            field(k,'使用するデータ【Data source】','selectbox',options=visible_methods(k),format_func=lambda v:fmt_method(k,v))
-            method_status(k)
-            if s[k] in SCALABLE[k]:
-                subheading(st,k,'年間電力量','Annual energy')
-                annual_field(k,{'pv':'年間PV発電量 / Annual PV','demand':'年間需要電力量 / Annual demand','chp':'年間CHP発電量 / Annual CHP'}[k]+' (kWh/年)')
-            if k=='pv' and s[k]=='gps':gps_controls()
-            if k=='pv' and s[k]=='regional':
-                from tools.generate_pv_profiles import REGIONS
-
-                region_key = REGION_NAMES.get(s['region'])
-
-                if region_key in REGIONS:
-                    station = REGIONS[region_key][1]
-
-                    st.caption(
-                        f'選択地域【Region】: {s["region"]} ｜ '
-                        f'代表観測地点【Reference station】: {station} ｜ '
-                        '南向き30°【South-facing, 30° tilt】'
-                    )
-                st.warning('候補データ：再配布許可・工学承認未確認 / Candidate data; redistribution and engineering approval pending.')
-                from source_profiles import regional_path
-                try:regional_path(s['region'])
-                except ValueError as exc:st.warning(str(exc))
-            if k=='demand' and s[k]=='facility':
-                if s['facility'] not in PATTERNS:st.warning('施設を選択、または昼間・一定需要型を使用 / Choose a facility or another profile.')
-                else:
+def source_card(k,j,e):
+    with st.container(border=True):
+        section(st,k,j,e)
+        field(k,'使用するデータ【Data source】','selectbox',options=visible_methods(k),format_func=lambda v:fmt_method(k,v))
+        method_status(k)
+        if s[k] in SCALABLE[k]:
+            subheading(st,k,'年間電力量','Annual energy')
+            annual_field(k,{'pv':'年間PV発電量 / Annual PV','demand':'年間需要電力量 / Annual demand','chp':'年間CHP発電量 / Annual CHP'}[k]+' (kWh/年)')
+        if k=='pv' and s[k]=='gps':gps_controls()
+        if k=='pv' and s[k]=='regional':
+            field('region','地域【Region】','selectbox',options=['未指定']+list(REGION_NAMES))
+            from tools.generate_pv_profiles import REGIONS
+            region_key=REGION_NAMES.get(s['region'])
+            if region_key in REGIONS:
+                st.caption(f'代表観測地点 / Reference station: {REGIONS[region_key][1]} · 南向き / South-facing · 30°')
+            st.warning('候補データ：再配布許可・工学承認未確認 / Candidate data; redistribution and engineering approval pending.')
+            from source_profiles import regional_path
+            try:regional_path(s['region'])
+            except ValueError as exc:st.warning(str(exc))
+        if k=='demand' and s[k]=='facility':
+            choices=['未指定']+list(PATTERNS)
+            if s['facility'] not in choices:choices.append(s['facility'])
+            field('facility','施設種別【Facility type】','selectbox',options=choices,format_func=lambda v:v+' / '+FACILITIES[v])
+            if s['facility'] not in PATTERNS:st.warning('施設を選択、または昼間・一定需要型を使用 / Choose a facility or another profile.')
+            else:
+                with st.expander('需要分布を確認【Assumed demand profile】'):
                     subheading(st,k,'需要分布（仮定）','Assumed weekday/weekend profile')
                     idx=annual_index(s['year']); v=scale_weights(s['annual_demand'],facility_weights(idx,s['facility']))*2
                     temp=pd.DataFrame({'hour':idx.strftime('%H:%M'),'weekday':idx.dayofweek<5,'kw':v})
@@ -333,11 +334,22 @@ def source_cards():
                     for wd,label,color in [(True,'平日 / Weekday','#ED503C'),(False,'土日 / Weekend','#305B9A')]:
                         q=temp[temp.weekday==wd].groupby('hour').kw.mean();fig.add_scatter(x=q.index,y=q.values,name=label,line=dict(color=color))
                     chart(finish(fig,'kW','category',240),'facility_preview')
-            if k=='chp' and s[k]=='annual':st.caption(f'年間平均出力 / Average: {s["annual_chp"]/(len(annual_index(s["year"]))/2):,.2f} kW')
-            if s[k] in FILE_METHODS[k]:
-                subheading(st,k,'入力書式・ファイル取込','Templates & upload')
-                source_upload(k)
-            method_status(k)
+        if k=='chp' and s[k]=='annual':st.caption(f'年間平均出力 / Average: {s["annual_chp"]/(len(annual_index(s["year"]))/2):,.2f} kW')
+        if s[k] in FILE_METHODS[k]:
+            subheading(st,k,'入力書式・ファイル取込','Templates & upload')
+            source_upload(k)
+        if k=='chp':
+            if s['chp']!='none' and s['pv']!='none':
+                field('allocation','PV・CHP直接供給配分【Allocation】','selectbox',options=list(ALLOC),format_func=ALLOC.get,help='直接供給量の帰属のみ変更。発電の運転順序・買売電制御ではありません / Attribution only; not dispatch or grid control.')
+            else:
+                st.caption('PV・CHP両方を使用する場合に直接供給配分を設定できます。 / Allocation is relevant when both sources are enabled.')
+
+
+def source_cards():
+    pv,chp=st.columns(2,gap='medium')
+    with pv:source_card('pv','太陽光発電','PV generation')
+    with chp:source_card('chp','CHP発電','CHP generation')
+    source_card('demand','需要電力量','Demand')
     if any(s[k] in FILE_METHODS[k] for k in ('pv','demand','chp')):
         field('allow_remap','実測データの月日対応を明示承認【Permit calendar remapping】','checkbox',help='年の違いのみ許可。日数は変更しません。曜日が変わる可能性あり / No day insertion or removal; weekday alignment may change.')
 
@@ -426,6 +438,46 @@ def battery_fields(prefix='input',legacy_battery=None):
         field('allocation','PV・CHP直接供給配分【Allocation】','selectbox',prefix=prefix,options=list(ALLOC),format_func=ALLOC.get,help='直接供給量の帰属を変更します。発電運転制御ではありません。')
 
 
+def compact_battery_fields():
+    st.caption('劣化・高度制御・系統充電は未モデル化 / No degradation, advanced dispatch or grid charging.')
+    field('battery_enabled','蓄電池を使用する【Include battery】','checkbox')
+    if not s['battery_enabled']:
+        st.caption('蓄電池なしで試算 / No battery.')
+        return
+    left,right=st.columns(2,gap='medium')
+    with left:
+        subheading(st,'battery','設備条件','Capacity & PCS')
+        field('capacity','システム容量【Nominal capacity】 (kWh)',min_value=0.,step=10.,help='SOC補正前の容量 / Before capacity correction.')
+        field('factor','容量補正係数【Capacity factor】 (%)',min_value=.01,max_value=100.,step=1.,help='充放電効率とは別。SOC予備容量の二重控除に注意 / Separate from efficiency; avoid double deduction.')
+        field('pcs','蓄電池PCS定格【Rated power】 (kW)',min_value=0.,step=10.)
+        subheading(st,'battery','充放電効率','Efficiencies')
+        a,b=st.columns(2)
+        field('eta_c','充電【Charge】 (%)',host=a,min_value=.01,max_value=100.,step=1.)
+        field('eta_d','放電【Discharge】 (%)',host=b,min_value=.01,max_value=100.,step=1.)
+    with right:
+        subheading(st,'battery','SOC運転範囲','SOC operating range')
+        field('minimum','SOC下限【Minimum】 (%)','slider',min_value=0.,max_value=100.,step=1.)
+        field('maximum','SOC上限【Maximum】 (%)','slider',min_value=0.,max_value=100.,step=1.)
+        st.caption('初期SOCは50%（範囲外は境界値） / Initial SOC is 50%, clamped to limits.')
+        try:
+            b,policy=make_battery(s)
+            a,c=st.columns(2)
+            a.metric('公称容量 / Nominal',f'{s["capacity"]:,.2f} kWh')
+            c.metric('実効容量 / Effective',f'{b.capacity:,.2f} kWh')
+            a,c=st.columns(2)
+            a.metric('DOD',f'{100*(b.maximum-b.minimum):g}%')
+            c.metric('使用可能 / Usable',f'{b.capacity*(b.maximum-b.minimum):,.2f} kWh')
+            st.caption(f'初期蓄電量 / Initial stored energy: {b.capacity*b.initial:,.2f} kWh ({b.initial:.1%})')
+        except ValueError:
+            pass
+    try:
+        b,policy=make_battery(s)
+        st.markdown(battery_diagram(b),unsafe_allow_html=True)
+        st.caption(f'{policy} ｜ 往復効率 / Round-trip efficiency {100*b.eta_charge*b.eta_discharge:.2f}% ｜ SOC定義は暫定仕様')
+        if b.initial!=.5:st.warning('初期SOCを範囲内に調整 / Initial SOC adjusted to nearest limit.')
+    except ValueError as exc:st.error(str(exc))
+
+
 def safe_error(exc):
     return f'入力・計算エラー / Input or calculation error: {exc}。データ・条件を確認 / Check data and settings.'
 
@@ -497,20 +549,20 @@ def input_page():
     st.title('案件・入力条件【Project & inputs】')
     st.caption('Project & inputs ｜ 入力 → 確認 → 計算実行')
     security_notice(st)
-    st.info('初期入力値はサンプルです。 / Initial values are examples, not design conditions.')
+    st.caption('初期入力値はサンプルです。 / Initial values are examples, not design conditions.')
     if ss.pop('mode_reset',False):st.warning('利用できない旧設定を初期選択に戻しました。再確認してください。 / Unavailable previous choices were reset; review inputs before running.')
     with st.container(border=True):
         section(st,'project','01　案件情報','Project information')
-        subheading(st,'project','基本情報','Basic information')
         a,b=st.columns(2)
         field('project','案件名【Project name】','text_input',host=a,placeholder='例：〇〇工場 蓄電池導入検討')
         field('scenario','試算ケース名【Scenario】','text_input',host=b,placeholder='例：Case A')
         field('location','所在地【Location】','text_input',host=a,placeholder='都道府県・市町村')
-        field('region','地域【Region】','selectbox',host=b,options=['未指定']+list(REGION_NAMES))
-        field('facility','施設種別【Facility type】','selectbox',host=a,options=list(FACILITIES),format_func=lambda v:v+' / '+FACILITIES[v])
         field('year','対象年【Year】','selectbox',host=b,options=list(range(2018,2036)),help='JST calendar: 17,520 or 17,568 intervals.')
         with st.expander('詳細情報（任意）【Optional details】'):
             a,b=st.columns(2)
+            if s['preset'] in ('combined','legacy','demo'):
+                field('region','地域【Region】','selectbox',host=b,options=['未指定']+list(REGION_NAMES))
+                field('facility','施設種別【Facility type】','selectbox',host=a,options=list(FACILITIES),format_func=lambda v:v+' / '+FACILITIES[v])
             field('project_id','案件番号【Project ID】','text_input',host=a)
             field('engineer','試算担当者【Engineer】','text_input',host=b)
             field('facility_name','施設名【Facility name】','text_input')
@@ -528,8 +580,8 @@ def input_page():
     else:source_cards()
     with st.container(border=True):
         section(st,'battery','03　蓄電池・運転条件','Battery & operation')
-        subheading(st,'battery','設備・効率・SOC','Capacity, efficiency & SOC')
-        battery_fields()
+        if s['preset'] in ('combined','legacy','demo'):battery_fields()
+        else:compact_battery_fields()
     section(st,'review','04　入力確認・計算実行','Review & run')
     blocked=missing_methods(s) if s['preset'] not in ('combined','legacy','demo') else []
     if s['preset'] in ('combined','legacy') and not upload():blocked.append('入力ファイル未選択 / Missing file')
@@ -641,8 +693,8 @@ def dashboard(r):
         for col,(name,base,current,unit) in zip((a,b,c),rows):
             col.metric(name,f'{base-current:,.1f} {unit}',f'{100*(base-current)/base:.1f}% reduction' if base>0 else 'N/A',delta_color='off')
         st.caption('電力量・電力の比較。金銭的効果ではありません / Energy and power only; not financial savings.')
-        st.markdown(comparison_html(rows),unsafe_allow_html=True)
-        with st.expander('比較数値【Comparison data】'):
+        with st.expander('比較グラフ・数値【Comparison chart & data】'):
+            st.markdown(comparison_html(rows),unsafe_allow_html=True)
             st.dataframe(pd.DataFrame([(n,round(a,3),round(b,3),round(a-b,3),u) for n,a,b,u in rows],columns=['指標','蓄電池なし','蓄電池あり','減少量','単位']),hide_index=True,use_container_width=True)
         st.caption('同じ入力プロファイルで比較。初期蓄電量の影響を含みます。売電減少は必ずしも経済的メリットではありません。')
     else:st.info('蓄電池の有効容量とPCS出力が正の場合に比較を表示します。条件調整で蓄電池を設定してください。')
@@ -709,10 +761,31 @@ def charts(r):
 
 
 def results_page(r):
-    st.title('試算結果【Simulation results】');context(r);dashboard(r)
+    st.title('試算結果【Simulation results】',anchor='results-top')
+    if ss.pop('scroll_results_top',False):
+        # Same-origin Streamlit iframe, best-effort only; no state or network access.
+        import streamlit.components.v1 as components
+        components.html("""<script>
+        let attempts=0;
+        function topResult(){
+          try {const target=window.parent.document.getElementById('results-top');
+            if(target){target.scrollIntoView({block:'start',behavior:'instant'});return;}
+          } catch(e){return;}
+          if(++attempts<10)setTimeout(topResult,100);
+        } topResult();</script>""",height=0)
+    if stale(r):st.warning('条件変更済・前回結果を表示 / Settings changed; showing last result.')
+    else:st.success('計算完了 / Results up to date')
+    if not all(abs(v)<=1e-6 for v in r.checks.values()):st.error('数値整合性 NG / Numerical check failed. Review Validation.')
+    else:st.caption('数値整合性 PASS・工学承認ではありません / Numerical checks PASS; not engineering approval.')
+    if r.settings['preset']=='legacy':st.caption('既存Excel比較用2018年暦 / 2018 calendar for Excel regression only.')
+    else:st.caption('社内レビュー用・設計確定用ではありません / Internal review only; not for design approval.')
+    dashboard(r)
+    with st.expander('計算日時・入力根拠・整合性【Run details & checks】'):
+        context(r)
     with st.spinner('グラフ準備中 / Preparing charts…'):charts(r)
     with st.expander('試算根拠・適用条件【Basis & conditions】'):
         basis_table(r)
+    st.markdown('[↑ 試算結果の先頭へ / Back to results summary](#results-top)')
 
 
 def basis_table(r):
@@ -792,6 +865,8 @@ with st.sidebar:
     st.markdown('### メニュー / Menu')
     if ss.get('nav') not in PAGES:ss.nav='home'
     page=st.radio('Navigation',list(PAGES),format_func=PAGES.get,key='nav',label_visibility='collapsed')
+    if page=='results' and ss.get('last_page')!='results':ss.scroll_results_top=True
+    ss.last_page=page
     if page=='results' and ss.result:
         st.divider();quick(ss.result)
     st.divider()

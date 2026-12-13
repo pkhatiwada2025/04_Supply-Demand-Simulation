@@ -200,3 +200,18 @@ def time_navigation(fig,start,end):
     fig.update_xaxes(range=[str(start),str(end)],rangeslider=dict(visible=True,thickness=.10),type='date')
     fig.update_layout(dragmode='pan',uirevision=f'{start}-{end}',margin=dict(l=40,r=40,t=24,b=105),height=max(390,fig.layout.height or 430))
     return fig
+
+# Compact review layout: preserve legibility and sidebar contrast.
+CSS=CSS.replace('</style>',"""
+.block-container {padding-top:1.5rem;padding-bottom:2rem;}
+[data-testid="stMain"] [data-testid="stVerticalBlock"] {gap:.65rem;}
+.ss-section {padding:9px 12px;margin-bottom:5px;font-size:1.06rem;}
+.ss-subheading {padding:5px 9px;margin:3px 0;}
+.ss-kpi {padding:12px;min-height:135px;}
+.ss-kpi-big {margin:6px 0 3px;}
+.ss-mini {margin-top:5px;padding-top:5px;}
+[data-testid="stMetric"] {padding:9px 11px;}
+[data-testid="stMain"] button[kind="primary"],
+[data-testid="stMain"] button[data-testid="stBaseButton-primary"] {min-height:3rem;font-weight:700;}
+.st-key-home_start button {min-height:3.6rem !important;font-size:1.15rem;font-weight:750;}
+</style>""")
